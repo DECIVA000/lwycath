@@ -1,0 +1,3719 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CAG / PCI Report</title>
+  <style data-source="styles.updated.css">:root{
+  --bg:#0b0d10;
+  --elev:#12161b;
+  --card:#161b22;
+  --muted:#9aa4af;
+  --text:#e6edf3;
+  --accent:#7cc6ff;
+  --accent-2:#a7f3d0;
+  --danger:#ff6b6b;
+  --ok:#34d399;
+  --border:#263042;
+  --chip:#1f2632;
+  --chip-on:#213247;
+  --btn:#1f6feb;
+  --btn-ghost:#2b3442;
+  --focus:#2563eb66;
+}
+
+*{ box-sizing: border-box; }
+html,body{ height:100%; }
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font:14px/1.6 system-ui, -apple-system, Segoe UI, Roboto, Noto Sans TC, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+}
+
+.app{ max-width:1280px; margin:0 auto; padding:20px; }
+.app-header{
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:12px 16px; background:var(--elev); border:1px solid var(--border); border-radius:12px;
+}
+.app-header h1{ font-size:18px; margin:0; }
+.toolbar{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+button, .file-btn{
+  background:var(--btn-ghost); color:var(--text); border:1px solid var(--border);
+  padding:8px 12px; border-radius:10px; cursor:pointer;
+}
+button.primary{ background:var(--btn); border-color:transparent; }
+button:hover, .file-btn:hover{ filter:brightness(1.08); }
+.file-btn{ position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:8px; }
+.file-btn input{ position:absolute; inset:0; opacity:0; cursor:pointer; }
+
+.tabs{
+  margin:16px 0 8px; display:flex; gap:8px; align-items:center;
+}
+.tab{
+  padding:8px 14px; border-radius:999px; border:1px solid var(--border);
+  background:var(--chip); color:var(--text);
+}
+.tab.active{ background:var(--accent); color:#0b1220; border-color:transparent; }
+.tabs .spacer{ flex:1; }
+.hint{ color:var(--muted); font-size:12px; }
+
+.panel{ display:none; }
+.panel.active{ display:block; }
+.panel-header{
+  display:flex; align-items:center; justify-content:space-between; gap:12px; margin:8px 0 12px;
+}
+.cards{ display:grid; gap:12px; }
+.card{
+  background:var(--card); border:1px solid var(--border); border-radius:12px;
+}
+.card-header{
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:10px 12px; border-bottom:1px solid var(--border);
+}
+.card-header h3{ margin:0; font-size:16px; }
+.card-body{ padding:12px; }
+.stack{ display:flex; flex-direction:column; }
+.gap-16{ gap:16px; }
+
+.row{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.field{ display:flex; flex-direction:column; gap:6px; min-width:160px; }
+.field.grow{ flex:1; }
+.field > label{ font-size:12px; color:var(--muted); }
+input[type="text"], input[type="number"], input[type="time"], input:not([type]),
+select, textarea{
+  width:100%; padding:8px 10px; border-radius:10px; border:1px solid var(--border);
+  background:#0f141b; color:var(--text); outline:none;
+}
+textarea{ resize:vertical; }
+input:focus, select:focus, textarea:focus{ box-shadow:0 0 0 3px var(--focus); }
+
+.chips{ display:flex; gap:8px; flex-wrap:wrap; }
+.chip{
+  padding:6px 10px; border-radius:999px; background:var(--chip); border:1px solid var(--border);
+  cursor:default; display:inline-flex; gap:6px; align-items:center;
+}
+.chip .x{ cursor:pointer; opacity:.7; }
+.badge{
+  padding:2px 8px; border-radius:999px; border:1px solid var(--border); background:var(--chip);
+  font-size:12px; color:var(--muted);
+}
+
+/* 左右欄 */
+/* --- Two-column layout (robust) --- */
+.main-split{
+  display:flex;
+  gap:16px;
+  align-items:flex-start;
+  margin-top:16px;
+}
+
+.left-pane{ 
+  flex:1 1 0%;
+  min-width:0;           /* 避免內容把右欄擠掉 */
+}
+
+.right-pane{
+  flex:0 0 420px;        /* 右欄固定寬 */
+  position:sticky;
+  top:12px;
+  height:fit-content;
+}
+
+/* 支援 Grid 的瀏覽器，改用 Grid（更穩定的等欄寬控制） */
+@supports (display: grid){
+  .main-split{
+    display:grid;
+    grid-template-columns: 1fr 420px;
+    gap:16px;
+    align-items:start;
+  }
+  .left-pane{ grid-column: 1; }
+  .right-pane{ grid-column: 2; }
+}
+
+/* 小螢幕：自動變單欄，右欄改為在下方 */
+@media (max-width: 800px){
+  .main-split{ display:block; }
+  .right-pane{
+    position:static;
+    margin-top:16px;
+    width:auto;
+  }
+}
+
+
+/* Lesion 卡 */
+.lesion-card .head{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.lesion-card .grid{ display:grid; grid-template-columns: repeat(12, 1fr); gap:10px; }
+.lesion-card .col-4{ grid-column: span 4; }
+.lesion-card .col-6{ grid-column: span 6; }
+.lesion-card .col-12{ grid-column: 1 / -1; }
+.mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+
+/* Medina widget（沿用，可選擇性使用） */
+.medina{
+  display:flex; flex-direction:column; gap:8px; padding:10px; border:1px dashed var(--border); border-radius:10px;
+  background:#0f141b;
+}
+.medina .mode{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.pill{
+  padding:6px 10px; border-radius:999px; border:1px solid var(--border);
+  background:var(--chip); cursor:pointer; user-select:none;
+}
+.pill.active{ background:var(--chip-on); }
+.medina .auto-grid{ display:grid; grid-template-columns: repeat(6, 1fr); gap:8px; }
+.medina .chips{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.medina .code{ padding:2px 6px; border-radius:6px; background:#0f1720; border:1px solid var(--border); }
+.medina .true{ color:var(--ok); border-color:transparent; background:#11311f; }
+
+/* Steps */
+.step-card .top{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.step-card .dyn{ margin-top:8px; display:flex; flex-direction:column; gap:8px; }
+.selector{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.selector .ms{ min-width:220px; }
+.selector .ms select{ min-width:220px; }
+.target-row{
+  display:grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap:8px;
+  align-items:end; background:#0f141b; padding:8px; border-radius:10px; border:1px solid var(--border);
+}
+.target-row .title{ font-size:12px; color:var(--muted); }
+.target-row .controls{ display:flex; gap:8px; align-items:flex-end; }
+.row-actions{ display:flex; gap:6px; align-items:center; }
+.icon-btn{
+  padding:6px 8px; border-radius:8px; background:var(--chip); border:1px solid var(--border); cursor:pointer;
+}
+.icon-btn.danger{ background:#30181a; border-color:#5a2a2f; color:#ffb4b4; }
+
+/* Print */
+@media print{
+  .app-header, .tabs, .toolbar, #btn-gen-summary, #btn-add-lesion, #btn-add-step, .icon-btn, .file-btn{ display:none !important; }
+  body{ background:white; color:black; }
+  .app{ max-width:none; padding:0; }
+  .main-split{ grid-template-columns: 1fr; }
+  .card{ border:none; }
+}
+
+/* 只列新增/修改重點，其他維持原檔 */
+
+.action-group{
+  display:flex; gap:6px; flex-wrap:wrap; align-items:center;
+}
+.action-chip{
+  padding:6px 10px; border-radius:999px; border:1px solid var(--border);
+  background:var(--chip); color:var(--text); cursor:pointer; user-select:none;
+}
+.action-chip.active{ background:var(--accent); color:#0b1220; border-color:transparent; }
+
+.target-tabs{
+  display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:8px;
+}
+.tgt-tab{
+  padding:6px 10px; border-radius:999px; border:1px solid var(--border);
+  background:var(--chip); color:var(--text); cursor:pointer;
+}
+.tgt-tab.active{ background:var(--chip-on); }
+.tgt-label{
+  width:180px; padding:6px 8px; border-radius:8px; border:1px solid var(--border);
+  background:#0f141b; color:var(--text);
+}
+
+/* Step 工具列右側按鈕改名，取消複製 → Next step */
+.row-actions .icon-btn.primary{ background:var(--btn); border-color:transparent; color:white; }
+
+/* --- 修正 Summary 文字溢出 --- */
+#auto-summary{
+  /* 讓 pre 能換行，但保留換行字元 */
+  white-space: pre-wrap;
+  /* 單一超長字也能斷行 */
+  word-break: break-word;
+  overflow-wrap: anywhere;
+
+  /* 視需要加個滾動上限，避免過長 */
+  max-height: 50vh;
+  overflow: auto;
+
+  /* 視覺：給它自己的框，不會和背景黏在一起 */
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #0f141b;
+}
+
+/* 右欄內部避免被內容撐寬 */
+.right-pane .card-body{ min-width: 0; }
+
+/* 讓可編輯摘要文字區更穩定 */
+#summary-text{
+  width: 100%;
+  min-height: 180px;
+  line-height: 1.6;
+}
+
+
+.card.collapsible.collapsed .card-body { display: none; }
+.card-header #btn-cag-toggle { padding:6px 10px; }
+
+
+/* --- NHI stent reimbursement checklist --- */
+.nhi-details{
+  margin-top: 10px;
+}
+.nhi-details > summary{
+  cursor: pointer;
+  font-weight: 600;
+}
+.nhi-box{
+  padding: 10px 6px 2px 6px;
+}
+.nhi-item{
+  display: block;
+  margin: 6px 0;
+  line-height: 1.35;
+  white-space: normal;
+}
+.nhi-item.indent{
+  padding-left: 18px;
+}
+.nhi-item input{
+  margin-right: 6px;
+}
+
+
+/* ISR／補充註記勾選 */
+.flag-check{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:6px 9px;
+  border:1px solid var(--border);
+  border-radius:9px;
+  background:var(--chip);
+  white-space:nowrap;
+  color:var(--text);
+}
+.flag-check input{ margin:0; }
+.flag-check:has(input:disabled){ opacity:.45; }
+
+.gap-12{ gap:12px; }
+.hemodynamic-row{
+  display:grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto;
+  gap:8px;
+  align-items:end;
+}
+.hemodynamic-row .field{ min-width:0; }
+.hemodynamic-final{ justify-content:center; cursor:pointer; }
+.hemodynamic-validation{ grid-column:1 / -1; color:var(--danger); }
+.hemodynamic-validation:empty{ display:none; }
+@media(max-width:1100px){
+  .hemodynamic-row{ grid-template-columns:repeat(2, minmax(0, 1fr)); }
+}
+
+/* Plan and per-row supplementary notes */
+.plan-editor{width:100%;min-width:0;margin-top:16px;gap:8px}
+.plan-editor>textarea{min-height:200px;resize:vertical;line-height:1.5}
+.plan-options{display:grid;gap:12px;padding:12px 0;min-width:0}
+.plan-group{margin:0;padding:10px;border:1px solid var(--border,#d7dce3);border-radius:8px;min-width:0;display:grid;gap:8px}
+.plan-group legend{font-weight:600;padding:0 5px}
+.plan-choice{display:flex;align-items:flex-start;gap:7px;min-width:0;line-height:1.5;white-space:normal}
+.plan-choice input{width:auto;flex:0 0 auto;margin-top:4px}
+.plan-choice span{min-width:0;overflow-wrap:anywhere}
+.plan-subchoices{display:grid;gap:8px;margin-left:16px;min-width:0}
+.plan-subchoices label,.plan-goal{display:grid;gap:4px;min-width:0}
+.plan-subchoices .plan-choice{display:flex}
+.plan-group select,.plan-group input:not([type="radio"]):not([type="checkbox"]){min-width:0;max-width:100%;box-sizing:border-box}
+.plan-incomplete{color:#f5c67a;line-height:1.5}
+.plan-editor .hint{white-space:normal;line-height:1.5}
+.plan-editor>button{align-self:flex-start}
+.supplement-editor{flex-basis:100%;width:100%;min-width:0;margin:8px 0}
+.supplement-editor label{display:block;min-width:0}
+.supplement-editor textarea{display:block;width:100%;min-height:84px;resize:vertical;box-sizing:border-box;line-height:1.5}
+.supplement-editor[hidden],.plan-incomplete[hidden]{display:none}
+.vessel-controls{border:0;margin:0;padding:0;min-width:0}
+.vessel-controls:disabled [data-bif]{pointer-events:none}
+.vessel-controls:disabled{opacity:.55}
+</style>
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <h1>CAG / PCI 報告</h1>
+      <div class="toolbar">
+        <button id="btn-save">儲存草稿</button>
+        <button id="btn-load">載入草稿</button>
+        <button id="btn-export">匯出 JSON</button>
+        <label class="file-btn">
+          匯入 JSON
+          <input id="file-import" type="file" accept="application/json" />
+        </label>
+        <button id="btn-print">列印</button>
+      </div>
+    </header>
+
+    <div class="main-split">
+      <!-- 左側：輸入區 -->
+      <div class="left-pane">
+        <nav class="tabs">
+          <button class="tab active" data-tab="cag">CAG</button>
+          <button class="tab" data-tab="pci">PCI</button>
+          <button class="tab" data-tab="rhc">RHC</button>
+          <span class="spacer"></span>
+          <span class="hint">左側填寫；右側即時 Summary</span>
+        </nav>
+
+        <main class="tab-panels">
+          <!-- CAG -->
+        <section class="card collapsible" id="cag-header-section">
+          <div class="card-header">
+            <h3>CAG Header</h3>
+            <button id="btn-cag-toggle" aria-expanded="true">Collapse</button>
+          </div>
+          <div class="card-body" id="cag-header-card">
+            <!-- 由 JS 動態渲染 -->
+          </div>
+        </section>
+
+
+          <section id="panel-cag" class="panel active">
+            <section class="card" id="hemodynamics-section">
+              <div class="card-header">
+                <h3>Hemodynamics</h3>
+                <button id="btn-add-hemodynamic" type="button">+ 新增量測</button>
+              </div>
+              <div class="card-body">
+                <div id="hemodynamics-list" class="stack gap-12"></div>
+                <p class="hint">估算 MAP = (SBP + 2 × DBP) / 3；完整填寫位置與血壓後，報告以 SBP/DBP(MAP) 顯示並四捨五入至整數。</p>
+              </div>
+            </section>
+            <div class="panel-header"><h2>CAG – Vessels</h2></div>
+            <div id="vessel-list" class="cards"></div>
+          </section>
+
+          <!-- PCI -->
+          <section id="panel-pci" class="panel">
+            <div class="stack gap-16">
+              <!-- 器材管理 -->
+              <section class="card">
+                <div class="card-header">
+                  <h3>Procedure Equipment 管理</h3>
+                  <div class="row">
+                    <button id="btn-load-presets">載入預設</button>
+                  </div>
+                </div>
+                <div class="card-body">
+                  <div class="equip-editor">
+                    <div class="row">
+                      <div class="field">
+                        <label>類別</label>
+                        <select id="eq-class">
+                          <option value="GW">GW (Guidewire)</option>
+                          <option value="BC">BC (Balloon / stent balloon)</option>
+                          <option value="DES">DES</option>
+                          <option value="BMS">BMS</option>
+                          <option value="DCB">DCB</option>
+                          <option value="MC">MC (Guide-extension / Microcatheter)</option>
+                          <option value="AC">AC (Aspiration catheter)</option>
+                        </select>
+                      </div>
+                      <div class="field grow">
+                        <label>名稱/品牌</label>
+                        <input id="eq-name" placeholder="例：Sion / Sapphire / Xience / stent balloon（BC專用）" />
+                      </div>
+                      <div class="field" id="eq-size-wrap">
+                        <label>尺寸</label>
+                        <input id="eq-size" placeholder="直徑×長度（例 3.0×15）" />
+                      </div>
+                      <button id="btn-add-eq" class="primary">新增</button>
+                    </div>
+                    <div class="hint" style="margin-top:6px">
+                      提示：若加入「stent balloon」，類別選 BC、名稱填 <code>stent balloon</code>，尺寸可留空。
+                    </div>
+                    <div id="equip-chips" class="chips" style="margin-top:8px;"></div>
+                  </div>
+                </div>
+              </section>
+    
+    
+              <!-- 先定義 Targets -->
+    <section class="card">
+      <div class="card-header">
+        <h3>PCI Targets</h3>
+        <div class="row">
+          <button id="btn-add-target">+ 新增 target</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="target-tabs" id="targets-bar"><!-- 由 JS 渲染 --></div>
+
+        <!-- 新增：兩層式主幹/節段選單 -->
+        <div class="row" style="margin-top:8px">
+          <div class="field">
+            <label>Target main vessel</label>
+            <select id="active-target-main-vessel"></select>
+          </div>
+          <div class="field">
+            <label>Target segment (optional)</label>
+            <select id="active-target-segment"></select>
+          </div>
+        </div>
+
+        <!-- 既有：目前 target 備註 -->
+        <div class="row" style="margin-top:8px">
+          <div class="field">
+            <label>目前 target 備註（會顯示在 Summary）</label>
+            <input id="active-target-label" class="tgt-label" placeholder="例：mLAD, bifurcation LAD-D1 等"/>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+              <!-- Steps（使用全域 Targets） -->
+              <section class="card">
+                <div class="card-header">
+                  <h3>PCI Procedure Steps</h3>
+                </div>
+                <div id="steps-list" class="cards"></div>
+              </section>
+            </div>
+         
+         
+         
+         
+          </section>
+                      <!--RHC-->             
+              <section id="panel-rhc" class="panel">
+            <div class="panel-header"><h2>Right Heart Catheterization (RHC)</h2></div>
+
+            <section class="card">
+              <div class="card-header"><h3>Patient & Mixed Venous</h3></div>
+              <div class="card-body" id="rhc-body"><!-- 由 JS 動態渲染 --></div>
+            </section>
+          </section>
+        
+        
+        
+        </main>
+      </div>
+
+
+
+
+
+ <!-- 右側：Summary 固定欄 -->
+<aside class="right-pane">
+  <section class="card summary-pane">
+    <div class="card-header">
+      <h3>Interpretation Summary</h3>
+      <div class="row">
+        <button id="btn-gen-summary">產生可編輯摘要</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="field">
+        <label>即時預覽（唯讀）</label>
+        <pre id="auto-summary" class="mono preview"></pre>
+
+        <div class="row" style="margin-top:8px">
+          <div class="field">
+            <label>Complications</label>
+            <input id="tail-comp" value="nil"/>
+          </div>
+
+          <!-- ← 這裡改成輸入 + 產生診斷按鈕 -->
+          <div class="field" style="flex:2">
+            <label>Post-catheterization diagnosis</label>
+            <div style="display:flex; gap:8px; align-items:center">
+              <input id="tail-dx" placeholder="Auto-generated diagnosis will appear here"/>
+              <button id="btn-gen-dx" type="button">產生診斷</button>
+            </div>
+            <span id="dx-mode-hint" class="hint"></span>
+          </div>
+
+        </div>
+        <div class="field plan-editor">
+          <label for="tail-plan">Plan</label>
+          <details id="plan-details" class="nhi-details">
+            <summary>Plan 固定格式（勾選）</summary>
+            <div id="plan-options" class="plan-options"></div>
+          </details>
+          <textarea id="tail-plan" rows="9" placeholder="可勾選上方固定格式，或直接輸入 Plan。"></textarea>
+          <span id="plan-mode-hint" class="hint"></span>
+          <button id="btn-apply-plan" type="button" class="btn">套用固定格式</button>
+        </div>
+        <details id="nhi-stent-details" class="nhi-details">
+          <summary>健保支架給付條件（勾選）</summary>
+          <div id="nhi-stent-box" class="nhi-box"></div>
+        </details>
+
+      </div>
+
+      <hr class="sep"/>
+
+      <div class="field">
+        <label>可編輯摘要</label>
+        <textarea id="summary-text" rows="12" class="mono"></textarea>
+      </div>
+    </div>
+  </section>
+</aside>
+
+
+  <!-- 腳本（請確保這些檔案與本 HTML 在同一資料夾） -->
+  <script data-source="schema.updated.js">/* ---------- schema.js ---------- */
+window.CAGPCI = window.CAGPCI || {};
+
+(function(ns){
+  // CAG 架構（同你前版）
+  const VESSELS = ["LM","LAD","LCx","RCA"];
+  const VESSEL_SEGMENTS = {
+    "LM":  ["ostial","shaft","distal"],
+    "LAD": ["ostial","proximal","D1","middle","D2","distal","diffused p-mLAD","diffused m-dLAD","long diffused LAD"],
+    "LCx": ["ostial","proximal","OM1","distal","OM2"],
+    "RCA": ["ostial","proximal","middle","distal","PDA","PLA","diffused p-mRCA","diffused m-dRCA","long diffused"]
+  };
+  const STENOSIS_BASE = ["patent"];
+  const STENOSIS_FULL = ["patent","20%","40%","50%","60%","70%","80%","90%","99%","total occlusion","CTO"];
+  const BIFURCATION_SITES = { "LAD": ["LAD–D1","LAD–D2"], "LCx": ["LCx–OM1","LCx–OM2"] };
+
+  // 器材類別（含 MC/AC；不含 StentBalloon）
+  const EQUIP_CLASSES = ["GW","BC","DES","BMS","DCB","MC","AC"];
+
+  // 步驟動作
+  const ACTIONS = ["Engaged","Wired","Re-wired","Pre-dilated","Deployed","Post-dilated","Advanced","Checked FFR","Free text"];
+  const ACTION_EQUIP_CLASSES = {
+    "Engaged":      ["GC"],
+    "Wired":        ["GW","MC"],
+    "Re-wired":     ["GW","MC"],
+    "Pre-dilated":  ["BC"],
+    "Post-dilated": ["BC"],
+    "Deployed":     ["DES","BMS","DCB"],
+    "Advanced":     ["MC"],
+    "Checked FFR":  [],
+    "Free text":    []
+  };
+  const DEFAULTS = { pre:{atm:8,sec:5}, post:{atm:16,sec:5}, deploy:{DES_BMS_sec:10, DCB_sec:60} };
+
+  function getMedinaLabelsFor(vessel, site){
+    if(vessel === "LM") return { mb_prox:"distal LM", mb_dist:"ostial LAD", sb_ost:"ostial LCx" };
+    if(site === "LAD–D1") return { mb_prox:"LAD-prox", mb_dist:"LAD-dist", sb_ost:"D1-ost" };
+    if(site === "LAD–D2") return { mb_prox:"LAD-prox", mb_dist:"LAD-dist", sb_ost:"D2-ost" };
+    if(site === "LCx–OM1") return { mb_prox:"LCx-prox", mb_dist:"LCx-dist", sb_ost:"OM1-ost" };
+    if(site === "LCx–OM2") return { mb_prox:"LCx-prox", mb_dist:"LCx-dist", sb_ost:"OM2-ost" };
+    if(vessel === "RCA")  return { mb_prox:"RCA-prox", mb_dist:"RCA-dist", sb_ost:"PDA/PLA-ost" };
+    return { mb_prox:"MB-prox", mb_dist:"MB-dist", sb_ost:"SB-ost" };
+  }
+
+  function newVessel(vessel){
+    return {
+      vessel,
+      hypoplasia: false,
+      segments: [{ segment:"", stenosis:"patent", isr:false, supplement:false, supplementText:"" }],
+      bifurcation:{
+        enabled:false, site:"", mode:"manual",
+        bin:{mb_prox:0,mb_dist:0,sb_ost:0}, medina_text:"0,0,0", is_true:false,
+        labels:getMedinaLabelsFor(vessel,"")
+      }
+    };
+  }
+
+  // 🔹 全域 Targets
+  function newTarget(name){
+    return { id: "t_" + Math.random().toString(36).slice(2,9), name: name || "target 1", label: "" , main_vessel:"", segment:""};
+  }
+
+  // Step：改為依「全域 target」分配 items；ui_active_targetId 指目前選定的 target
+  function newStep(){
+    return {
+      action:"Wired",
+      targetItems: {},       // { [targetId]: [ items... ] }
+      ui_active_targetId: null,
+      note:"",
+      supplement:false,
+      supplementText:""       // 與 Free text 的 note 分開儲存
+    };
+  }
+
+  function newEquipment(cls, name, size){
+    return { id:"eq_"+Math.random().toString(36).slice(2,9), class:cls, name:name||"", size:size||"" };
+  }
+
+  function newPlanOptions(){
+    return {
+      antiplatelet:"", aspirinDose:"", dapt:"",
+      statin:"", statinDrug:"", statinOther:"", ldlGoal:"",
+      removeLra:false, removeFemoral:false, femoralTime:"", bedRest:"",
+      followOpd:false, followTroponin:false
+    };
+  }
+
+  function normalizePlanOptions(value){
+    const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    const options = newPlanOptions();
+    const choices = {
+      antiplatelet:["stop","sapt","dapt"], aspirinDose:["100","80"],
+      dapt:["coplavix","prasugrel","ticagrelor"], statin:["keep","add"],
+      statinDrug:["livalo2","pitator2","pitavastatin4","tonvasca","other"],
+      ldlGoal:["115","100","70","55"], bedRest:["6","12"]
+    };
+    Object.keys(choices).forEach(key=>{ if(choices[key].includes(source[key])) options[key]=source[key]; });
+    ["removeLra","removeFemoral","followOpd","followTroponin"].forEach(key=>{ options[key]=source[key] === true; });
+    options.statinOther = typeof source.statinOther === "string" ? source.statinOther : "";
+    options.femoralTime = typeof source.femoralTime === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(source.femoralTime) ? source.femoralTime : "";
+    return options;
+  }
+
+  const STATE = {
+    angiography: { vessels: [] },
+    hemodynamics: [{ site: "", systolic: "", diastolic: "", finalBP: false }],
+    equipment: [],
+    pci: {
+      targets: [],          // 🔹 全域 targets
+      ui_active_targetId: null,
+      steps: []
+    },
+    summary: { text:"" },
+    header: {
+      procedures: [],
+      indication: "",
+      anesthesia: "Anesthesia: 2% xylocaine, local.",
+      access_site: "",
+      sheath_text: "",
+      medication: "",
+      diag_caths: [],
+      contrast_ml: "",
+      fluoro_min: "",
+      dose_mGy: ""
+    },
+    summary_tail: { complications: "nil", diagnosis: "", plan: "", planMode: "auto", planOptions: newPlanOptions(), _auto: null },
+
+
+    // 健保給付支架條件（勾選）
+    nhi_stent: {
+      i_acute: false,        // (一) acute closure
+      i_threatened: false,   // (一) threatened closure
+      i_crit1: false,        // (一)-1 dissection length >15 mm
+      i_crit2: false,        // (一)-2 contrast extravasation Type B+
+      i_crit3: false,        // (一)-3 TIMI ≤2
+      ii: false,             // (二) de novo residual stenosis/physiology
+      iii: false,            // (三) ISR residual stenosis/physiology
+      iv: false,             // (四) post-CABG graft stenosis ≥70%
+      v_1: false,            // (五)-1 ostial & LM shaft criteria
+      v_2: false,            // (五)-2 CTO ≥2 months
+      v_3: false,            // (五)-3 AMI within 12 hours
+      v_4: false,            // (五)-4 post-CABG graft occlusion -> native PCI
+      vi: false              // (六) post-heart transplantation criteria
+    },
+
+      // 新增：RHC 狀態
+      rhc: {
+        height_cm: "",   // 身高 (cm)
+        weight_kg: "",   // 體重 (kg)
+        age: "",         // 年齡 (years)
+
+        // 壓力與飽和度
+        pcwp: "",
+        lpa_sys: "", lpa_dia: "", lpa_mean: "",
+        rpa_sys: "", rpa_dia: "", rpa_mean: "",
+        mpa_sys: "", mpa_dia: "", mpa_mean: "", mpa_svo2: "",
+        rv_edp: "", rv_svo2: "",
+        ra_mean: "", ra_svo2_u: "", ra_svo2_m: "", ra_svo2_l: "",
+        svc_mean: "", svc_svo2: "",
+        ivc_mean: "", ivc_svo2: "",
+
+        // 供 Fick 必要的兩個欄位
+        sao2: "",   // 動脈血氧飽和度 (%)
+        hb: "",     // Hb (g/dL)
+
+        // 心輸出量
+        co_td: "",  // Thermodilution (L/min)
+
+        // 即時計算（可不持久化，但保留顯示也行）
+        mvb_svo2: "",     // (3*SVC + IVC)/4
+        bsa_m2: "",       // Mosteller
+        vo2_ml_min: "",   // 依年齡 125/110 * BSA
+        co_fick: "",      // Fick (L/min)
+        pvr_wu_td: "",    // PVR by TD (WU)
+        pvr_dynes_td: "",
+        pvr_wu_fick: "",
+        pvr_dynes_fick: ""
+      },
+
+
+
+    meta: { version: 7 }
+  };
+// 可供 Wired / Re-wired 使用的「to Vessel」選單
+const WIRE_TARGET_VESSELS = ["LAD","D1","D2","LCx","OM1","OM2","dRCA","PDA","PLA","Other"];
+
+  ns.ENUMS = {
+    VESSELS, VESSEL_SEGMENTS, STENOSIS_BASE, STENOSIS_FULL,
+    BIFURCATION_SITES, EQUIP_CLASSES,
+    ACTIONS, ACTION_EQUIP_CLASSES, DEFAULTS,
+    WIRE_TARGET_VESSELS,
+  };
+  ns.getMedinaLabelsFor = getMedinaLabelsFor;
+  ns.newPlanOptions = newPlanOptions;
+  ns.normalizePlanOptions = normalizePlanOptions;
+  ns.newVessel = newVessel;
+  ns.newTarget = newTarget;
+  ns.newStep = newStep;
+  ns.newEquipment = newEquipment;
+  ns.STATE = STATE;
+  const STATE_DEFAULTS = JSON.parse(JSON.stringify(STATE));
+  ns.createDefaultState = () => JSON.parse(JSON.stringify(STATE_DEFAULTS));
+})(window.CAGPCI);
+
+// === Two-level vessel/segment menu for balloons ===
+(function(){
+  const MAIN_VESSELS = ["LM", "LAD", "LCx", "RCA"];
+
+  const SEGMENTS = {
+    LM: ["LM ostium","LM shaft","LM-LAD","LM-LCx"],
+    LAD: ["pLAD","p-mLAD","LAD-D1","D1","mLAD","LAD-D2","D2","m-dLAD","dLAD"],
+    LCx: ["pLCx","p-dLCx","dLCx","LCx-OM1","LCx-OM2","OM1","OM2"],
+    RCA: ["ostial RCA","pRCA","p-mRCA","mRCA","m-dRCA","dRCA","RCA-PDA","RCA-PLA","PDA","PLA"],
+  };
+
+  const schema = window.CAGPCI.schema || (window.CAGPCI.schema = {});
+  schema.MAIN_VESSELS = MAIN_VESSELS;
+  schema.SEGMENTS_BY_VESSEL = SEGMENTS;
+
+  schema.getSegmentsForVessel = (v) => SEGMENTS[v] ? [...SEGMENTS[v]] : [];
+})();
+</script>
+  <script data-source="store.js">/* ---------- store.js ----------
+ * localStorage 存取、JSON 匯入/匯出
+ */
+
+(function(ns){
+  const KEY = "cag_pci_state_v1";
+
+  // Replace the whole case, then restore defaults and the active-target accessor.
+  // A shallow merge otherwise retains the previous patient's missing sections.
+  function restore(obj){
+    if(!obj || typeof obj !== "object" || Array.isArray(obj) ||
+       !obj.angiography || !Array.isArray(obj.angiography.vessels) ||
+       !obj.pci || typeof obj.pci !== "object" || Array.isArray(obj.pci)){
+      throw new Error("不是有效的 CAG / PCI 報告 JSON。");
+    }
+    const next = ns.createDefaultState();
+    for(const key of Object.keys(next)){
+      if(obj[key] == null) continue;
+      if(Array.isArray(next[key])){
+        if(!Array.isArray(obj[key])) throw new Error(`欄位 ${key} 格式不正確。`);
+        next[key] = obj[key];
+      }else{
+        if(typeof obj[key] !== "object" || Array.isArray(obj[key])) throw new Error(`欄位 ${key} 格式不正確。`);
+        next[key] = { ...next[key], ...obj[key] };
+      }
+    }
+    if(!Array.isArray(next.pci.targets) || !Array.isArray(next.pci.steps) ||
+       next.pci.targets.some(t => !t || typeof t.id !== "string" || !t.id) ||
+       new Set(next.pci.targets.map(t => t.id)).size !== next.pci.targets.length ||
+       next.angiography.vessels.some(v => !v || !Array.isArray(v.segments)) ||
+       next.hemodynamics.some(row => !row || typeof row !== "object" || Array.isArray(row))){
+      throw new Error("血管、量測或 PCI targets 格式不正確。");
+    }
+    if(next.pci.stepsByTarget != null &&
+       (typeof next.pci.stepsByTarget !== "object" || Array.isArray(next.pci.stepsByTarget) ||
+        Object.values(next.pci.stepsByTarget).some(steps => !Array.isArray(steps)))){
+      throw new Error("PCI stepsByTarget 格式不正確。");
+    }
+    next.hemodynamics = next.hemodynamics.map(row => ({
+      ...row, finalBP: row.finalBP === true
+    }));
+    next.angiography.vessels = next.angiography.vessels.map(v => ({
+      ...ns.newVessel(v.vessel), ...v,
+      hypoplasia: ["LCx","RCA"].includes(v.vessel) && v.hypoplasia === true,
+      segments: v.segments.filter(row=>row && typeof row === "object" && !Array.isArray(row)).map(row=>({
+        ...row, supplement: row.supplement === true,
+        supplementText: typeof row.supplementText === "string" ? row.supplementText : ""
+      })),
+      bifurcation: { ...ns.newVessel(v.vessel).bifurcation, ...v.bifurcation }
+    }));
+    const normalizeSteps = steps => steps.filter(step=>step && typeof step === "object" && !Array.isArray(step)).map(step=>({
+      ...step, supplement: step.supplement === true,
+      supplementText: typeof step.supplementText === "string" ? step.supplementText : ""
+    }));
+    next.pci.steps = normalizeSteps(next.pci.steps);
+    if(next.pci.stepsByTarget){
+      Object.keys(next.pci.stepsByTarget).forEach(id=>{ next.pci.stepsByTarget[id] = normalizeSteps(next.pci.stepsByTarget[id]); });
+    }
+    const importedTail = obj.summary_tail || {};
+    next.summary_tail.plan = typeof importedTail.plan === "string" ? importedTail.plan : "";
+    next.summary_tail.planOptions = ns.normalizePlanOptions(importedTail.planOptions);
+    next.summary_tail.planMode = ["auto","manual"].includes(importedTail.planMode)
+      ? importedTail.planMode : (next.summary_tail.plan ? "manual" : "auto");
+    // Keep previously edited diagnoses in manual mode when migrating old drafts.
+    if(typeof obj.summary_tail?._auto !== "boolean"){
+      next.summary_tail._auto = next.summary_tail.diagnosis ? false : null;
+    }
+    next.meta.version = 7;
+    Object.keys(ns.STATE).forEach(key => delete ns.STATE[key]);
+    Object.assign(ns.STATE, next);
+    ns.prepareState();
+    const lm = ns.STATE.angiography.vessels.find(v=>v.vessel === "LM");
+    if(lm?.bifurcation?.enabled){
+      const result = ns.CALC.autoMedinaForLM(ns.STATE);
+      lm.bifurcation.bin = result.bin;
+      lm.bifurcation.medina_text = result.text;
+      lm.bifurcation.is_true = result.is_true;
+    }
+    ns.SUMMARY.syncStructuredPlan();
+  }
+
+  function save(){
+    try{
+      localStorage.setItem(KEY, JSON.stringify(ns.STATE));
+      alert("已儲存到瀏覽器（localStorage）");
+    }catch(e){
+      console.error(e);
+      alert("儲存失敗：" + e.message);
+    }
+  }
+
+  function load(){
+    try{
+      const raw = localStorage.getItem(KEY);
+      if(!raw){ alert("沒有可載入的暫存。"); return; }
+      const obj = JSON.parse(raw);
+      restore(obj);
+      ns.UI.renderAll();
+      alert("已從瀏覽器載入。");
+    }catch(e){
+      console.error(e);
+      alert("載入失敗：" + e.message);
+    }
+  }
+
+  function exportJSON(){
+    const blob = new Blob([JSON.stringify(ns.STATE, null, 2)], {type:"application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "cag_pci_report.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function importJSON(file){
+    try{
+      const text = await file.text();
+      const obj = JSON.parse(text);
+      restore(obj);
+      ns.UI.renderAll();
+      alert("已匯入 JSON。");
+    }catch(e){
+      console.error(e);
+      alert("匯入失敗：" + e.message);
+    }
+  }
+
+  ns.STORE = { save, load, exportJSON, importJSON, restore };
+})(window.CAGPCI);
+</script>
+  <script data-source="calculators.js">/* ---------- calculators.js ----------
+ * 工具：stenosis 判讀、LM Medina 自動推算、equipment helpers
+ */
+
+(function(ns){
+  // stenosis 字串是否「>=50%」（沿用既有閾值）
+  function isSignificant(st){
+    if(!st) return false;
+    const s = String(st).toLowerCase().trim();
+    if(s.includes("cto") || s.includes("total")) return true;
+    if(s.endsWith("%")){
+      const v = parseInt(s.replace("%",""),10);
+      return Number.isFinite(v) ? v >= 50 : false;
+    }
+    return false;
+  }
+
+  // 自動計算 LM Medina（distal LM / ostial LAD / ostial LCx）
+  function autoMedinaForLM(state){
+    const getV = (name)=> state.angiography.vessels.find(v=>v.vessel===name);
+    const lm = getV("LM"), lad = getV("LAD"), lcx = getV("LCx");
+    const has = (v, segName) => !(["LCx","RCA"].includes(v?.vessel) && v.hypoplasia === true) && (v?.segments?.some(e => (e.segment===segName) && isSignificant(e.stenosis)) || false);
+
+    const bin = {
+      mb_prox: has(lm, "distal")     ? 1 : 0,   // distal LM
+      mb_dist: has(lad, "ostial")    ? 1 : 0,   // ostial LAD
+      sb_ost:  has(lcx, "ostial")    ? 1 : 0    // ostial LCx
+    };
+    const text = `${bin.mb_prox},${bin.mb_dist},${bin.sb_ost}`;
+    const is_true = (bin.mb_prox + bin.mb_dist + bin.sb_ost >= 2);
+    return { bin, text, is_true };
+  }
+
+  // equipment helpers
+  function snapshot(eq){ return { class:eq.class, name:eq.name, size:eq.size }; }
+  function findEquipById(id){ return ns.STATE.equipment.find(e=>e.id===id); }
+  function uid(prefix="id"){ return `${prefix}_${Math.random().toString(36).slice(2,9)}`; }
+
+  ns.CALC = { isSignificant, autoMedinaForLM, snapshot, findEquipById, uid };
+})(window.CAGPCI);
+
+(function(ns){
+  ns = ns || (window.CAGPCI = {});
+  ns.CALC = ns.CALC || {};
+
+  const N = x => {
+    if (x == null || (typeof x === "string" && x.trim() === "")) return NaN;
+    if (typeof x !== "number" && typeof x !== "string") return NaN;
+    const v = Number(x);
+    return Number.isFinite(v) ? v : NaN;
+  };
+  ns.CALC.numberOrNaN = N;
+
+  // Estimated MAP = DBP + (SBP - DBP) / 3.
+  ns.CALC.map_mmHg = (systolic, diastolic) => {
+    const s = N(systolic), d = N(diastolic);
+    return s > 0 && d >= 0 && s >= d ? (s + 2 * d) / 3 : NaN;
+  };
+
+  // Mosteller
+  ns.CALC.bsa_m2 = (height_cm, weight_kg) => {
+    const h = N(height_cm), w = N(weight_kg);
+    if(!(h>0 && w>0)) return NaN;
+    return Math.sqrt((h*w)/3600);
+  };
+
+  // VO2 (mL/min) = (age>=70 ? 110 : 125) * BSA
+  ns.CALC.vo2_ml_min = (age, bsa_m2) => {
+    const a = N(age), bsa = N(bsa_m2);
+    if(!(bsa>0 && a>=0)) return NaN;
+    const k = (a>=70) ? 110 : 125;
+    return k * bsa;
+  };
+
+  // Mixed venous saturation (%): (3 * SVC + IVC) / 4
+  ns.CALC.mvb_svo2_pct = (svc_pct, ivc_pct) => {
+    const s = N(svc_pct), i = N(ivc_pct);
+    if(!(s>=0 && s<=100 && i>=0 && i<=100)) return NaN;
+    return (3*s + i) / 4;
+  };
+
+  // Fick CO (L/min) = VO2 / [ (SaO2 - SvO2) * Hb * 13.4 ]
+  // 注意：SaO2, SvO2 以 % 輸入；公式已含 13.4 常數（對應臨床慣用）
+  ns.CALC.co_fick = (vo2_ml_min, sao2_pct, svo2_pct, hb_g_dl) => {
+    const vo2 = N(vo2_ml_min);
+    const sa  = N(sao2_pct);
+    const sv  = N(svo2_pct);
+    const hb  = N(hb_g_dl);
+    if(!(vo2>0 && hb>0 && sa<=100 && sv>=0 && sv<=100 && (sa>sv))) return NaN;
+    const delta = (sa - sv) / 100; // 轉成小數
+    const denom = delta * hb * 13.4;
+    if(denom<=0) return NaN;
+    return vo2 / denom; // 直接回傳 L/min
+  };
+
+  // PVR（Wood units 與 Dynes·s·cm-5）
+  ns.CALC.pvr_wu = (mpa_mean, pcwp, co_l_min) => {
+    const m = N(mpa_mean), p = N(pcwp), co = N(co_l_min);
+    if(!(co>0 && Number.isFinite(m) && Number.isFinite(p) && m>=p)) return NaN;
+    return (m - p) / co;
+  };
+  ns.CALC.pvr_dynes = (pvr_wu) => {
+    const w = N(pvr_wu);
+    if(!(w>=0)) return NaN;
+    return w * 80;
+  };
+
+})(window.CAGPCI || (window.CAGPCI = {}));
+</script>
+    <script data-source="ui.updated.js">// 器材類別排序優先順序（找不到的類別排最後）
+const EQUIP_CLASS_ORDER = ["GC","GW","MC","BC","DES"];
+const classOrderIndex = (x)=> {
+  const i = EQUIP_CLASS_ORDER.indexOf(x);
+  return i === -1 ? 999 : i;
+};
+
+
+
+/* ---------- ui.js (with GC brand picker & Pre-dilated findings) ---------- */
+(function(ns){
+  const $  = (s,root=document)=>root.querySelector(s);
+  const escapeEditorText = (value)=>String(value ?? "").replace(/[&<>"']/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  const isHypoplastic = v=>["LCx","RCA"].includes(v?.vessel) && v.hypoplasia === true;
+
+  // 供快捷插入的英文敘述（已修正文法）
+const NEXT_TARGET_TEXT = "Angiography showed good flow, and the patient tolerated the procedure well. We therefore proceeded to the next target.";
+const FINAL_TEXT       = "Final angiography showed TIMI 3 flow without residual stenosis. The patient tolerated the procedure well, and the procedure was completed.";
+
+// 在目前步驟後面插入一個 Free text 步驟
+function addFreeTextAfter(stepIndex, text){
+  const s = ns.newStep();
+  s.action = "Free text";
+  s.note   = text;
+  s.ui_active_targetId = ns.STATE.pci.ui_active_targetId; // 歸屬目前 target
+  ns.STATE.pci.steps.splice(stepIndex + 1, 0, s);
+}
+
+// 切換到下一個 target（若有）
+function switchToNextTarget(){
+  const ids = ns.STATE.pci.targets.map(t=>t.id);
+  const cur = ns.STATE.pci.ui_active_targetId;
+  const i   = ids.indexOf(cur);
+  if(i >= 0 && i < ids.length - 1){
+    ns.STATE.pci.ui_active_targetId = ids[i+1];
+  }
+}
+
+
+  
+  /* ===== Header (case basics & settings) ===== */
+  function renderHeader(){
+    const root = $("#header-card"); if(!root) return;
+    const H = ns.STATE.header || (ns.STATE.header = {});
+    const PROC_OPTIONS = ["Peripheral angiography","RHC","LHC","CAG","PCI","Primary PCI","other"];
+    const INDICATION_OPTIONS = ["CCS with Treadmill Stress ECG positive","CCS with MPI positive","CCS with CCTA","Unstable angina","NSTEMI","STEMI","Recent MI","HFrEF","PAH","other"];
+    root.innerHTML = `
+      <div class="row">
+        <div class="field">
+          <label>Procedures</label>
+          <select id="hdr-proc" multiple size="4">${PROC_OPTIONS.map(x=>`<option value="${x}" ${H.procedures?.includes(x)?'selected':''}>${x}</option>`).join("")}</select>
+        </div>
+        <div class="field">
+          <label>Indication</label>
+          <select id="hdr-ind">${INDICATION_OPTIONS.map(x=>`<option value="${x}" ${H.indication===x?'selected':''}>${x}</option>`).join("")}</select>
+        </div>
+        <div class="field">
+          <label>Anesthesia</label>
+          <input id="hdr-anes" value="${H.anesthesia||""}"/>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label>Access site/side</label>
+          <select id="hdr-access">
+            ${["R radial","L radial","R femoral","L femoral",""].map(x=>`<option value="${x}" ${H.access_site===x?'selected':''}>${x||"--"}</option>`).join("")}
+          </select>
+        </div>
+        <div class="field">
+          <label>Sheath (Fr)</label>
+          <input id="hdr-sheath" placeholder="e.g., 6 Fr or 6-in-7 Fr" value="${H.sheath_text||""}"/>
+        </div>
+        <div class="field">
+          <label>Medication</label>
+          <input id="hdr-med" placeholder="Premedications..." value="${H.medication||""}"/>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label>Diagnostic catheters</label>
+          <input id="hdr-diag" placeholder="JL/JR/AL/MP with sizes (e.g., JL 3.5, JR 4)" value="${(H.diag_caths||[]).join(", ")}"/>
+        </div>
+        <div class="field">
+          <label>Contrast (ml)</label>
+          <input id="hdr-contrast" type="number" min="0" value="${H.contrast_ml||""}"/>
+        </div>
+        <div class="field">
+          <label>Fluoro time (min)</label>
+          <input id="hdr-fluoro" type="number" min="0" value="${H.fluoro_min||""}"/>
+        </div>
+        <div class="field">
+          <label>Dose (mGy)</label>
+          <input id="hdr-dose" type="number" min="0" value="${H.dose_mGy||""}"/>
+        </div>
+      </div>
+    `;
+    $("#hdr-proc").onchange = ()=>{ H.procedures = Array.from($("#hdr-proc").selectedOptions).map(o=>o.value); renderAutoSummary(); };
+    $("#hdr-ind").onchange = (e)=>{ H.indication = e.target.value; renderAutoSummary(); };
+    $("#hdr-anes").oninput = (e)=>{ H.anesthesia = e.target.value; renderAutoSummary(); };
+    $("#hdr-access").onchange = (e)=>{ H.access_site = e.target.value; renderAutoSummary(); };
+    $("#hdr-sheath").oninput = (e)=>{ H.sheath_text = e.target.value; renderAutoSummary(); };
+    $("#hdr-med").oninput = (e)=>{ H.medication = e.target.value; renderAutoSummary(); };
+    $("#hdr-diag").oninput = (e)=>{ H.diag_caths = e.target.value.split(",").map(s=>s.trim()).filter(Boolean); renderAutoSummary(); };
+    $("#hdr-contrast").oninput = (e)=>{ H.contrast_ml = e.target.value; renderAutoSummary(); };
+    $("#hdr-fluoro").oninput = (e)=>{ H.fluoro_min = e.target.value; renderAutoSummary(); };
+    $("#hdr-dose").oninput = (e)=>{ H.dose_mGy = e.target.value; renderAutoSummary(); };
+  }
+
+  /* ============== Helpers for 2-level segment picker ============== */
+  const FALLBACK_SEGMENTS = {
+    LM:  ["LM ostium","LM shaft","LM-LAD","LM-LCx"],
+    LAD: ["pLAD","p-mLAD","LAD-D1","D1","mLAD","LAD-D2","D2","m-dLAD","dLAD"],
+    LCx: ["pLCx","p-dLCx","dLCx","LCx-OM1","LCx-OM2","OM1","OM2"],
+    RCA: ["ostial RCA","pRCA","p-mRCA","mRCA","m-dRCA","dRCA","RCA-PDA","RCA-PLA","PDA","PLA"],
+  };
+  function mainVessels(){
+    return (ns.schema && ns.schema.MAIN_VESSELS) || ["LM","LAD","LCx","RCA"];
+  }
+  function segsOf(v){
+    if(ns.schema && ns.schema.SEGMENTS_BY_VESSEL && ns.schema.SEGMENTS_BY_VESSEL[v]) return ns.schema.SEGMENTS_BY_VESSEL[v];
+    return FALLBACK_SEGMENTS[v] || [];
+  }
+  function inferVesselFromSegment(code){
+    if(!code) return "";
+    const mv = mainVessels();
+    for(const v of mv){
+      if(segsOf(v).includes(code)) return v;
+    }
+    return "";
+  }
+
+  /* ============== 器材品牌／型號選單 ============== */
+  const BRAND_OPTIONS = {
+    GW: ["Sion","Runthrough","Sion blue","Sion black","Fielder XT-A","Gaia 2nd","Gaia Next 1st","Gaia Next 2nd","Gaia Next 3rd"],
+    GC: ["EBU 3.0","EBU 3.5","EBU 4.0","BL 3.0","BL 3.5","BL 4.0","JL 3.0","JL 3.5","JL 4.0","AL 1","AL 2","SAL 1","JR 4","IL 3.5"],
+    MC: ["Guideliner","Telescope","Guidezilla","Finecross","Cosair Pro","Caravel"],
+    AC: ["Thrombuster","Eliminate"],
+    BC: ["Artimes","Euphora","Pantera LEO (NC)","Apollo (NC)"],
+    DES: ["XIENCE skypoint","Orsiro Mission","Onyx Frontier","Ultimaster Nagomi","BioMatrix Alpha"],
+    DCB: ["SELUTION SLR"],
+  };
+  const OTHER_VALUE = "__OTHER__";
+
+  function ensureClassOptionGC(){
+    const sel = $("#eq-class");
+    if(!sel) return;
+    if(!Array.from(sel.options).some(o=>o.value==="GC")){
+      const op = document.createElement("option");
+      op.value = "GC"; op.textContent = "GC (Guide catheter)";
+      sel.insertBefore(op, sel.firstChild); // 放前面或你想放的位置
+    }
+  }
+
+  function ensureBrandWidgets(){
+    const wrap = $("#eq-name").closest(".field");
+    if(!wrap) return;
+    if($("#eq-name-select")) return; // 已建立
+
+    const sel = document.createElement("select");
+    sel.id = "eq-name-select";
+    sel.setAttribute("aria-label", "名稱/品牌");
+    sel.style.display = "none";
+
+    const other = document.createElement("input");
+    other.id = "eq-name-other";
+    other.setAttribute("aria-label", "其他名稱/品牌");
+    other.placeholder = "Other brand / type";
+    other.style.display = "none";
+
+    wrap.appendChild(sel);
+    wrap.appendChild(other);
+
+    sel.onchange = ()=>{
+      if(sel.value === OTHER_VALUE){
+        other.style.display = "";
+      }else{
+        other.style.display = "none";
+      }
+    };
+  }
+
+  function refreshBrandWidgets(){
+    const cls = $("#eq-class")?.value;
+    const nameInput = $("#eq-name");
+    const sel = $("#eq-name-select");
+    const other = $("#eq-name-other");
+    if(!nameInput || !sel || !other) return;
+
+    const isPicker = Array.isArray(BRAND_OPTIONS[cls]);
+    // 顯示/隱藏對應元件
+    nameInput.style.display = isPicker ? "none" : "";
+    sel.style.display = isPicker ? "" : "none";
+    other.style.display = "none";
+
+    // 重新填入選項
+    if(isPicker){
+      const opts = BRAND_OPTIONS[cls] || [];
+      sel.innerHTML = `<option value="">-- 選擇品牌/型號 --</option>` +
+        opts.map(x=>`<option value="${x}">${x}</option>`).join("") +
+        `<option value="${OTHER_VALUE}">other</option>`;
+    }
+  }
+
+function renderAll(){
+  renderVessels();
+  renderHemodynamics();
+  renderCAGHeader();     
+  bindCAGHeaderCollapse(); // ← 新增：收合綁定
+  renderEquipManager();
+  renderTargetsManager();
+  renderSteps();
+  renderAutoSummary();
+  renderRHC();
+  const editor = $("#summary-text");
+  if(editor) editor.value = ns.STATE.summary?.text || "";
+}
+
+function renderHemodynamics(){
+  const wrap = $("#hemodynamics-list");
+  if(!wrap) return;
+  const rows = ns.STATE.hemodynamics ||= [{ site:"", systolic:"", diastolic:"", finalBP:false }];
+  const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+  }[char]));
+  wrap.innerHTML = rows.map((row, index) => `
+    <div class="hemodynamic-row" data-hemodynamic="${index}">
+      <div class="field"><label for="hemo-site-${index}">量測位置</label>
+        <select id="hemo-site-${index}" data-field="site">
+          <option value="">-- 選擇位置 --</option>
+          ${["LRA", "RRA", "LFA", "RFA", "Ao"].map(site => `<option value="${site}" ${row.site === site ? "selected" : ""}>${site}</option>`).join("")}
+        </select>
+      </div>
+      <div class="field"><label for="hemo-sbp-${index}">SBP 收縮壓 (mmHg)</label><input id="hemo-sbp-${index}" data-field="systolic" type="number" min="0" step="any" value="${escape(row.systolic)}"></div>
+      <div class="field"><label for="hemo-dbp-${index}">DBP 舒張壓 (mmHg)</label><input id="hemo-dbp-${index}" data-field="diastolic" type="number" min="0" step="any" value="${escape(row.diastolic)}"></div>
+      <div class="field"><label for="hemo-map-${index}">估算 MAP (mmHg)</label><input id="hemo-map-${index}" data-map readonly></div>
+      <button type="button" class="icon-btn danger" data-remove aria-label="刪除第 ${index + 1} 筆量測">刪除</button>
+      <label class="flag-check hemodynamic-final" for="hemo-final-${index}"><input id="hemo-final-${index}" type="checkbox" data-final-bp ${row.finalBP === true ? "checked" : ""}>final BP</label>
+      <div class="hemodynamic-validation hint" role="status" aria-live="polite"></div>
+    </div>`).join("");
+  wrap.querySelectorAll("[data-hemodynamic]").forEach(el => {
+    const row = rows[Number(el.dataset.hemodynamic)];
+    const update = () => {
+      const map = ns.CALC.map_mmHg(row.systolic, row.diastolic);
+      el.querySelector("[data-map]").value = Number.isFinite(map) ? String(Math.round(map)) : "";
+      const started = [row.site, row.systolic, row.diastolic].some(x => x != null && String(x).trim() !== "");
+      el.querySelector(".hemodynamic-validation").textContent = !started ? "" :
+        !row.site ? "請選擇量測位置，才能帶入報告。" :
+        !Number.isFinite(map) ? "請完整填寫有效血壓：SBP > 0、DBP ≥ 0，且 SBP ≥ DBP。" : "";
+    };
+    el.querySelectorAll("[data-field]").forEach(input => {
+      input.addEventListener(input.tagName === "SELECT" ? "change" : "input", () => {
+        row[input.dataset.field] = input.value;
+        update();
+        renderAutoSummary();
+      });
+    });
+    const finalBP = el.querySelector("[data-final-bp]");
+    finalBP.addEventListener("change", () => {
+      row.finalBP = finalBP.checked;
+      renderAutoSummary();
+    });
+    el.querySelector("[data-remove]").onclick = () => {
+      rows.splice(Number(el.dataset.hemodynamic), 1);
+      renderHemodynamics(); renderAutoSummary();
+    };
+    update();
+  });
+  $("#btn-add-hemodynamic").onclick = () => {
+    rows.push({ site:"", systolic:"", diastolic:"", finalBP:false });
+    renderHemodynamics();
+  };
+}
+
+
+function updatePlanModeHint(T){
+  const hint = $("#plan-mode-hint");
+  if(hint) hint.textContent = T.planMode === "manual"
+    ? "目前為手動文字；固定格式選項不會覆蓋下方 Plan。按「套用固定格式」可替換文字並恢復自動更新。"
+    : "固定格式自動更新中；可直接編輯下方 Plan，編輯後會保留您的文字。";
+}
+
+function renderPlanOptions(T){
+  const box = $("#plan-options");
+  if(!box) return;
+  const p = T.planOptions;
+  const radio = (key,value,label)=>`<label class="plan-choice"><input type="radio" name="plan-${key}" data-plan="${key}" value="${value}" ${p[key]===value?'checked':''}/> <span>${label}</span></label>`;
+  const check = (key,label)=>`<label class="plan-choice"><input type="checkbox" data-plan="${key}" ${p[key]===true?'checked':''}/> <span>${label}</span></label>`;
+  const select = (key,choices,disabled=false)=>`<select data-plan="${key}" ${disabled?'disabled':''}><option value="">-- 請選擇 --</option>${choices.map(([value,label])=>`<option value="${value}" ${p[key]===value?'selected':''}>${label}</option>`).join("")}</select>`;
+  box.innerHTML = `
+    <fieldset class="plan-group"><legend>1. Anti-platelet</legend>
+      ${radio('antiplatelet','','不加入此段')}
+      ${radio('antiplatelet','stop','Stop anti-platelet')}
+      ${radio('antiplatelet','sapt','SAPT')}
+      ${p.antiplatelet==='sapt'?`<div class="plan-subchoices">
+        ${radio('aspirinDose','100','Aspirin 100 mg QD')}
+        ${radio('aspirinDose','80','Aspirin 80 mg QD')}
+        ${!p.aspirinDose?'<span class="hint plan-incomplete">請選擇 aspirin 劑量，此段才會加入 Plan。</span>':''}
+      </div>`:''}
+      ${radio('antiplatelet','dapt','DAPT')}
+      ${p.antiplatelet==='dapt'?`<div class="plan-subchoices">
+        ${radio('dapt','coplavix','Coplavix QD')}
+        ${radio('dapt','prasugrel','Aspirin 100 mg + prasugrel 3.75 mg QD')}
+        ${radio('dapt','ticagrelor','Aspirin 100 mg QD + ticagrelor 90 mg BID')}
+        ${!p.dapt?'<span class="hint plan-incomplete">請選擇 DAPT 配方，此段才會加入 Plan。</span>':''}
+      </div>`:''}
+    </fieldset>
+    <fieldset class="plan-group"><legend>2. Statin / LDL</legend>
+      ${radio('statin','','不加入此段')}
+      ${radio('statin','keep','Keep current statin')}
+      ${radio('statin','add','Add statin')}
+      ${p.statin==='add'?`<div class="plan-subchoices">
+        <label>Statin ${select('statinDrug',[
+          ['livalo2','Livalo 2 mg'],['pitator2','Pitator 2 mg'],['pitavastatin4','Pitavastatin 4 mg'],['tonvasca','Tonvasca'],['other','Other']
+        ])}</label>
+        ${p.statinDrug==='other'?`<label>Other<input data-plan="statinOther" value="${escapeEditorText(p.statinOther)}" placeholder="輸入藥物與劑量"/></label>`:''}
+        <span class="hint plan-incomplete" data-plan-statin-hint ${p.statinDrug && (p.statinDrug!=='other'||p.statinOther.trim())?'hidden':''}>請完成 statin 選擇或 Other 文字，此段才會加入 Plan。</span>
+      </div>`:''}
+      <label class="plan-goal">Goal LDL level（選填）${select('ldlGoal',[
+        ['115','115 mg/dL'],['100','100 mg/dL'],['70','70 mg/dL'],['55','55 mg/dL']
+      ],!p.statin)}</label>
+    </fieldset>
+    <fieldset class="plan-group"><legend>3. Access-site care</legend>
+      ${check('removeLra','Remove LRA patch tomorrow morning')}
+      ${check('removeFemoral','Remove femoral sheath')}
+      ${p.removeFemoral?`<div class="plan-subchoices">
+        <label>Remove femoral sheath at<input type="time" data-plan="femoralTime" value="${escapeEditorText(p.femoralTime)}"/></label>
+        <label>Bed-rest ${select('bedRest',[['6','6 hr'],['12','12 hr']])}</label>
+        <span class="hint plan-incomplete" data-plan-femoral-hint ${p.femoralTime&&p.bedRest?'hidden':''}>請填寫時間（hh:mm）並選擇 bed-rest 時數，femoral sheath 敘述才會加入 Plan。</span>
+      </div>`:''}
+    </fieldset>
+    <fieldset class="plan-group"><legend>4. Follow-up</legend>
+      ${check('followOpd','OPD follow-up next week')}
+      ${check('followTroponin','Follow troponin T level until passing peak')}
+    </fieldset>`;
+  box.querySelectorAll('[data-plan]').forEach(el=>{
+    const update = ()=>{
+      T.planOptions[el.dataset.plan] = el.type==='checkbox' ? el.checked : el.value;
+      ns.SUMMARY.syncStructuredPlan();
+      const plan = $("#tail-plan");
+      if(plan && T.planMode==='auto') plan.value = T.plan;
+      updatePlanModeHint(T);
+      const pre = $("#auto-summary");
+      if(pre) pre.textContent = ns.SUMMARY.buildSummary();
+      const statinHint = box.querySelector('[data-plan-statin-hint]');
+      if(statinHint) statinHint.hidden = !!T.planOptions.statinDrug && (T.planOptions.statinDrug!=='other'||!!T.planOptions.statinOther.trim());
+      const femoralHint = box.querySelector('[data-plan-femoral-hint]');
+      if(femoralHint) femoralHint.hidden = !!T.planOptions.femoralTime && !!T.planOptions.bedRest;
+    };
+    if(el.type==='text' || el.type==='time') el.oninput = update;
+    else el.onchange = ()=>{ update(); renderPlanOptions(T); };
+  });
+  updatePlanModeHint(T);
+  const apply = $("#btn-apply-plan");
+  if(apply) apply.onclick = ()=>{
+    T.planMode = "auto";
+    ns.SUMMARY.syncStructuredPlan();
+    renderAutoSummary();
+  };
+}
+
+function renderAutoSummary(){
+  const pre = $("#auto-summary");
+  if (!pre) return;
+
+  // 初始化 / 讀取尾段狀態
+  const T = ns.STATE.summary_tail || (ns.STATE.summary_tail = {
+    complications: "nil",
+    diagnosis: "",
+    plan: ""
+  });
+  ns.SUMMARY.syncAutoDiagnosis();
+  ns.SUMMARY.syncStructuredPlan();
+  const modeHint = $("#dx-mode-hint");
+  if(modeHint) modeHint.textContent = T._auto === true ? "診斷自動更新中；手動修改後會保留您的文字。" : "按「產生診斷」可依目前資料產生並啟用自動更新。";
+
+  // 三個尾段輸入框（若不存在就略過）
+  const compEl = $("#tail-comp");
+  const dxEl   = $("#tail-dx");
+  const planEl = $("#tail-plan");
+
+  // 初始化 input 顯示（以 state 為主），並在變更時更新 state + 重建預覽
+  if (compEl) {
+    if (compEl.value !== (T.complications ?? "nil")) compEl.value = T.complications ?? "nil";
+    compEl.oninput = (e)=>{ T.complications = e.target.value; pre.textContent = ns.SUMMARY.buildSummary(); };
+  }
+  if (dxEl) {
+    if (dxEl.value !== (T.diagnosis ?? "")) dxEl.value = T.diagnosis ?? "";
+      dxEl.oninput = (e)=>{
+      T.diagnosis = e.target.value;
+      T._auto = false;  // 手動編輯後停止自動覆蓋
+      if(modeHint) modeHint.textContent = "目前為手動診斷；按「產生診斷」可恢復自動更新。";
+      pre.textContent = ns.SUMMARY.buildSummary();
+    };
+  
+  // 產生診斷按鈕
+const genBtn = document.querySelector("#btn-gen-dx");
+if (genBtn) {
+  genBtn.onclick = ()=>{
+    const pre = document.querySelector("#auto-summary");
+    const T = (ns.STATE.summary_tail ||= {complications:"nil", diagnosis:"", plan:"", _auto:false});
+    const can = ns.SUMMARY && typeof ns.SUMMARY.computeAutoDiagnosis === "function";
+    if (can) {
+      T.diagnosis = ns.SUMMARY.computeAutoDiagnosis(); // 直接算出目前建議
+      T._auto = true;
+      if(modeHint) modeHint.textContent = "診斷自動更新中；手動修改後會保留您的文字。";
+      // 反填到輸入框
+      const dx = document.querySelector("#tail-dx");
+      if (dx) dx.value = T.diagnosis;
+      // 重建預覽
+      if (pre && ns.SUMMARY && typeof ns.SUMMARY.buildSummary === "function") {
+        pre.textContent = ns.SUMMARY.buildSummary();
+      }
+    } else {
+      alert("Diagnosis generator not available (computeAutoDiagnosis is missing).");
+    }
+  };
+}
+
+
+  }
+  if (planEl) {
+    if (planEl.value !== (T.plan ?? "")) planEl.value = T.plan ?? "";
+    planEl.oninput = (e)=>{
+      T.plan = e.target.value;
+      T.planMode = "manual";
+      updatePlanModeHint(T);
+      pre.textContent = ns.SUMMARY.buildSummary();
+    };
+  }
+
+  renderPlanOptions(T);
+
+  // --- 健保給付支架（勾選） ---
+  const NHI = (ns.STATE.nhi_stent ||= {
+    i_acute:false, i_threatened:false, i_crit1:false, i_crit2:false, i_crit3:false,
+    ii:false, iii:false, iv:false, v_1:false, v_2:false, v_3:false, v_4:false, vi:false
+  });
+
+  // 若勾到 threatened closure 的子條件，主選項也自動視為勾選
+  if ((NHI.i_crit1 || NHI.i_crit2 || NHI.i_crit3) && !NHI.i_threatened) NHI.i_threatened = true;
+
+  const nhiBox = $("#nhi-stent-box");
+  if (nhiBox){
+    const items = [
+      {key:"i_acute", text:"(一) 於執行心導管氣球擴張術時(或術後二十四小時內)冠狀血管產生急性阻塞 (ACUTE CLOSURE)"},
+      {key:"i_threatened", text:"(一) 冠狀血管瀕臨急性阻塞 (THREATENED CLOSURE)"},
+      {key:"i_crit1", text:"1. 內膜剝離長度大於十五毫米以上", indent:true, parent:"i_threatened"},
+      {key:"i_crit2", text:"2. 對比劑在血管外顯影，嚴重度在Type B(含)以上", indent:true, parent:"i_threatened"},
+      {key:"i_crit3", text:"3. 冠狀動脈病灶血流等級在TIMI2(含)或以下者", indent:true, parent:"i_threatened"},
+      {key:"ii", text:"(二) DE NOVO：RVD≥2.5mm，1:1 氣球建議壓力後 residual stenosis>40% 或 FFR≤0.8 或 iFR/DFR/RFR≤0.89"},
+      {key:"iii", text:"(三) ISR：再發狹窄>50% 或 FFR≤0.8 或 iFR/DFR/RFR≤0.89"},
+      {key:"iv", text:"(四) CABG 後：繞道血管狹窄≥70%"},
+      {key:"v_1", text:"(五)-1 ostial / LM shaft：RVD≥2.75mm，狹窄≥70% 或 50–70% 且 FFR≤0.8 或 iFR/DFR/RFR≤0.89"},
+      {key:"v_2", text:"(五)-2 CTO（二個月(含)以上）"},
+      {key:"v_3", text:"(五)-3 AMI 12小時(含)以內"},
+      {key:"v_4", text:"(五)-4 CABG 後繞道血管完全阻塞時：原冠狀動脈介入治療"},
+      {key:"vi", text:"(六) 心臟移植後 DE NOVO：RVD≥2.5mm，1:1 氣球建議壓力後 residual stenosis>30% 或 FFR≤0.8 或 iFR/DFR/RFR≤0.89"}
+    ];
+
+    const mk = (it)=>{
+      const disabled = (it.parent === "i_threatened") ? (!NHI.i_threatened) : false;
+      const checked = !!NHI[it.key];
+      const cls = "nhi-item" + (it.indent ? " indent" : "");
+      return `<label class="${cls}"><input type="checkbox" data-nhi="${it.key}" ${checked?"checked":""} ${disabled?"disabled":""}/> ${it.text}</label>`;
+    };
+
+    nhiBox.innerHTML = items.map(mk).join("");
+
+    nhiBox.querySelectorAll("[data-nhi]").forEach(chk=>{
+      chk.addEventListener("change", ()=>{
+        const key = chk.dataset.nhi;
+        const val = chk.checked;
+
+        // threatened closure 子條件：一勾就自動把主選項打開
+        if (key === "i_crit1" || key === "i_crit2" || key === "i_crit3"){
+          if (val) NHI.i_threatened = true;
+        }
+
+        NHI[key] = val;
+        pre.textContent = ns.SUMMARY.buildSummary();
+        // 重新 render 一次以更新 disabled 狀態
+        renderAutoSummary();
+      });
+    });
+  }
+
+
+
+  // 最後重建 Summary 預覽
+  pre.textContent = (ns.SUMMARY && typeof ns.SUMMARY.buildSummary === "function")
+  ? ns.SUMMARY.buildSummary()
+  : "";
+
+}
+
+
+  // =============== CAG ===============
+  
+function renderCAGHeader(){
+  const root = document.querySelector("#cag-header-card");
+  if(!root) return;
+
+  // 狀態模型（擴充 header）
+  const H = (window.CAGPCI.STATE.header ||= {});
+  // 新增：access_map（site -> sheath），medications_dosed（name -> dose）
+  H.access_map ||= {};           // 例：{ "Left radial": "6 Fr", "Right femoral": "7 Fr" }
+  H.medications_dosed ||= {};    // 例：{ "Heparin": "5000 U IV", "Adenosine": "200 mcg IC" }
+
+  // 選項
+  const PROC_OPTIONS = ["Peripheral angiography","RHC","LHC","CAG","PCI","Primary PCI","other"];
+  const INDICATION_OPTIONS = [
+    "CCS with Treadmill Stress ECG positive","CCS with MPI positive","CCS with CCTA",
+    "Unstable angina","NSTEMI","STEMI","Recent MI","HFrEF","PAH","other"
+  ];
+  const ACCESS_SITES = ["Left radial","Right radial","Left femoral","Right femoral"];
+  const SHEATH_OPTS  = ["6 Fr","7-in-6 Fr","7 Fr","8 Fr"];
+  const MEDS = ["Heparin","Adenosine","Tirofiban (Aggrastat)"];
+
+  // UI：Procedures 勾選 + Indication 下拉；Anesthesia/Diagnostic catheters 不在 header 顯示
+  root.innerHTML = `
+    <div class="row">
+      <div class="field" style="flex:1">
+        <label>Procedures (multi-select)</label>
+        <div class="chips" id="hdr-proc-wrap">
+          ${PROC_OPTIONS.map(x=>{
+            const on = H.procedures?.includes(x);
+            return `<label class="chip"><input type="checkbox" data-hdr="proc|${x}" ${on?'checked':''}/> ${x}</label>`;
+          }).join("")}
+        </div>
+      </div>
+      <div class="field" style="min-width:240px">
+        <label>Indication</label>
+        <select id="hdr-ind">
+          <option value="">-- 選擇 Indication --</option>
+          ${INDICATION_OPTIONS.map(x=>`<option value="${x}" ${H.indication===x?'selected':''}>${x}</option>`).join("")}
+        </select>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field" style="flex:1">
+        <label>Access site & Sheath (multi-select)</label>
+        <div class="chips" id="hdr-access-wrap">
+          ${ACCESS_SITES.map(site=>{
+            const checked = (site in H.access_map);
+            const sheath  = H.access_map[site] || "";
+            const sel = `<select data-hdr="sheath|${site}" ${checked?'':'disabled'}>
+              <option value="">-- sheath --</option>
+              ${SHEATH_OPTS.map(s=>`<option value="${s}" ${s===sheath?'selected':''}>${s}</option>`).join("")}
+            </select>`;
+            return `
+              <label class="chip" style="gap:8px">
+                <input type="checkbox" data-hdr="access|${site}" ${checked?'checked':''}/> ${site}
+                ${sel}
+              </label>`;
+          }).join("")}
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field" style="flex:1">
+        <label>Medications (check to enable dose; dose required)</label>
+        <div class="chips" id="hdr-meds-wrap">
+          ${MEDS.map(name=>{
+            const on = (name in H.medications_dosed);
+            const dose = H.medications_dosed[name] || "";
+            return `
+              <label class="chip" style="gap:8px">
+                <input type="checkbox" data-hdr="med|${name}" ${on?'checked':''}/> ${name}
+                <input data-hdr="dose|${name}" placeholder="dose" value="${dose}" ${on?'':'disabled'} />
+              </label>`;
+          }).join("")}
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label>Contrast (ml)</label>
+        <input id="hdr-contrast" type="number" min="0" value="${H.contrast_ml || ""}"/>
+      </div>
+      <div class="field">
+        <label>Fluoro time (min)</label>
+        <input id="hdr-fluoro" type="number" min="0" value="${H.fluoro_min || ""}"/>
+      </div>
+      <div class="field">
+        <label>Dose (mGy)</label>
+        <input id="hdr-dose" type="number" min="0" value="${H.dose_mGy || ""}"/>
+      </div>
+    </div>
+  `;
+
+  // ----- 事件：Procedures -----
+  root.querySelectorAll('[data-hdr^="proc|"]').forEach(chk=>{
+    chk.addEventListener("change", ()=>{
+      const name = chk.dataset.hdr.split("|")[1];
+      H.procedures = Array.isArray(H.procedures) ? H.procedures : [];
+      if(chk.checked){
+        if(!H.procedures.includes(name)) H.procedures.push(name);
+      }else{
+        H.procedures = H.procedures.filter(x=>x!==name);
+      }
+      renderAutoSummary();
+    });
+  });
+
+  // ----- 事件：Indication -----
+  root.querySelector("#hdr-ind").onchange = (e)=>{
+    H.indication = e.target.value;
+    renderAutoSummary();
+  };
+
+  // ----- 事件：Access & Sheath -----
+  // 勾選 site
+  root.querySelectorAll('[data-hdr^="access|"]').forEach(chk=>{
+    chk.addEventListener("change", ()=>{
+      const site = chk.dataset.hdr.split("|")[1];
+      if(chk.checked){
+        H.access_map[site] ||= ""; // 先放空，等 sheath 選單選
+        // 啟用對應 select
+        const sel = root.querySelector(`[data-hdr="sheath|${site}"]`);
+        if(sel) sel.disabled = false;
+      }else{
+        delete H.access_map[site];
+        const sel = root.querySelector(`[data-hdr="sheath|${site}"]`);
+        if(sel){ sel.value=""; sel.disabled = true; }
+      }
+      renderAutoSummary();
+    });
+  });
+  // 選 sheath
+  root.querySelectorAll('[data-hdr^="sheath|"]').forEach(sel=>{
+    sel.addEventListener("change", ()=>{
+      const site = sel.dataset.hdr.split("|")[1];
+      if(site in H.access_map){
+        H.access_map[site] = sel.value;
+      }
+      renderAutoSummary();
+    });
+  });
+
+  // ----- 事件：Medications（勾選 & 劑量必填） -----
+  root.querySelectorAll('[data-hdr^="med|"]').forEach(chk=>{
+    chk.addEventListener("change", ()=>{
+      const name = chk.dataset.hdr.split("|")[1];
+      if(chk.checked){
+        H.medications_dosed[name] ||= "";
+        const dose = root.querySelector(`[data-hdr="dose|${name}"]`);
+        if(dose){ dose.disabled = false; dose.focus(); }
+      }else{
+        delete H.medications_dosed[name];
+        const dose = root.querySelector(`[data-hdr="dose|${name}"]`);
+        if(dose){ dose.value=""; dose.disabled = true; }
+      }
+      renderAutoSummary();
+    });
+  });
+  root.querySelectorAll('[data-hdr^="dose|"]').forEach(inp=>{
+    inp.addEventListener("input", ()=>{
+      const name = inp.dataset.hdr.split("|")[1];
+      if(name in H.medications_dosed){
+        H.medications_dosed[name] = inp.value.trim();
+      }
+      renderAutoSummary();
+    });
+  });
+
+  // ----- 事件：Contrast/Fluoro/Dose -----
+  root.querySelector("#hdr-contrast").oninput = (e)=>{ H.contrast_ml = e.target.value; renderAutoSummary(); };
+  root.querySelector("#hdr-fluoro").oninput   = (e)=>{ H.fluoro_min  = e.target.value; renderAutoSummary(); };
+  root.querySelector("#hdr-dose").oninput     = (e)=>{ H.dose_mGy    = e.target.value; renderAutoSummary(); };
+}
+
+
+function bindCAGHeaderCollapse(){
+  const card = document.querySelector("#cag-header-section");
+  const btn  = document.querySelector("#btn-cag-toggle");
+  if(!card || !btn) return;
+  btn.onclick = ()=>{
+    card.classList.toggle("collapsed");
+    const collapsed = card.classList.contains("collapsed");
+    btn.textContent = collapsed ? "Expand" : "Collapse";
+    btn.setAttribute("aria-expanded", String(!collapsed));
+  };
+}
+
+  
+  function renderVessels(){
+    const wrap = $("#vessel-list");
+    if(!wrap) return;
+    wrap.innerHTML = "";
+    ns.STATE.angiography.vessels.forEach((vObj, idx)=>{
+      wrap.appendChild(renderVesselCard(vObj, idx));
+    });
+  }
+
+  function segOptionsHTML(vessel, current){
+    const segs = ns.ENUMS?.VESSEL_SEGMENTS?.[vessel] || [];
+    const head = `<option value="">-- 選擇 segment --</option>`;
+    const body = segs.map(s => `<option value="${s}" ${s===current?'selected':''}>${s}</option>`).join("");
+    return head + body;
+  }
+  function stenosisOptionsHTML(hasSeg, current){
+    const list = hasSeg ? ns.ENUMS.STENOSIS_FULL : ns.ENUMS.STENOSIS_BASE;
+    return list.map(s => `<option value="${s}" ${s===current?'selected':''}>${s}</option>`).join("");
+  }
+
+
+  
+  function renderVesselCard(vObj, idx){
+    const card = document.createElement("div");
+    card.className = "card lesion-card";
+    card.innerHTML = `
+      <div class="card-header">
+        <div class="head"><strong>${vObj.vessel}</strong><span class="badge">CAG</span></div>
+        ${["LCx","RCA"].includes(vObj.vessel)?`<label class="flag-check"><input type="checkbox" data-hypoplasia ${isHypoplastic(vObj)?'checked':''}/> hypoplasia</label>`:''}
+      </div>
+      <div class="card-body">
+        <fieldset class="vessel-controls stack gap-16" ${isHypoplastic(vObj)?'disabled':''}>
+          <div class="stack gap-8" id="rows-${idx}">
+            ${vObj.segments.map((row, j)=> rowHTML(vObj, idx, row, j)).join("")}
+          </div>
+          ${bifurcationHTML(vObj, idx)}
+        </fieldset>
+      </div>`;
+    const hypo = card.querySelector('[data-hypoplasia]');
+    if(hypo) hypo.onchange = ()=>{
+      vObj.hypoplasia = hypo.checked;
+      recomputeLMIfNeeded();
+      renderVessels();
+      renderAutoSummary();
+    };
+    bindRowEvents(card, vObj, idx);
+    bindBifurcationEvents(card, vObj, idx);
+    return card;
+  }
+
+  function rowHTML(vObj, i, row, j){
+    const hasSeg = !!row.segment?.trim();
+    return `
+      <div class="row" data-row="${i}|${j}">
+        <div class="field" style="min-width:220px">
+          <label>Segment</label>
+          <select data-rowctl="${i}|${j}|seg">
+            ${segOptionsHTML(vObj.vessel, row.segment)}
+          </select>
+        </div>
+        <div class="field" style="min-width:200px">
+          <label>Stenosis</label>
+          <select data-rowctl="${i}|${j}|sten">
+            ${stenosisOptionsHTML(hasSeg, row.stenosis || "patent")}
+          </select>
+        </div>
+        <label class="flag-check"><input type="checkbox" data-rowctl="${i}|${j}|isr" ${row.isr?'checked':''} ${hasSeg?'':'disabled'}/> ISR</label>
+        <label class="flag-check"><input type="checkbox" data-rowctl="${i}|${j}|supplement" ${row.supplement?'checked':''} ${hasSeg?'':'disabled'}/> 補充 **</label>
+        <div class="row-actions">
+          <button class="icon-btn danger" data-rowctl="${i}|${j}|del">刪除</button>
+        </div>
+        <div class="supplement-editor" data-row-editor="${i}|${j}" ${row.supplement===true?'':'hidden'}>
+          <label>補充內容<textarea rows="3" data-row-note="${i}|${j}" placeholder="輸入補充內容，可換行">${escapeEditorText(row.supplementText)}</textarea></label>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindRowEvents(root, vObj, i){
+    root.querySelectorAll('[data-row-note]').forEach(el=>{
+      el.oninput = ()=>{
+        if(isHypoplastic(vObj)) return;
+        const [vi,rj] = el.dataset.rowNote.split('|').map(Number);
+        ns.STATE.angiography.vessels[vi].segments[rj].supplementText = el.value;
+        renderAutoSummary();
+      };
+    });
+    root.querySelectorAll("[data-rowctl]").forEach(el=>{
+      el.addEventListener("change", onChange);
+      el.addEventListener("click", onClick);
+    });
+
+    function onChange(e){
+      const [vi, rj, kind] = e.currentTarget.dataset.rowctl.split("|").map(x=> isNaN(x)? x : Number(x));
+      const v = ns.STATE.angiography.vessels[vi];
+      if(isHypoplastic(v)) return;
+      const row = v.segments[rj];
+      if(kind==="seg"){
+        row.segment = e.currentTarget.value;
+        if(!row.segment){ row.stenosis = "patent"; row.isr = false; row.supplement = false; }
+        if(rj === v.segments.length-1 && row.segment){
+          v.segments.push({ segment:"", stenosis:"patent", isr:false, supplement:false, supplementText:"" });
+        }
+        renderVessels();
+        recomputeLMIfNeeded();
+        renderAutoSummary();
+      }else if(kind==="sten"){
+        row.stenosis = e.currentTarget.value || "patent";
+        recomputeLMIfNeeded();
+        renderAutoSummary();
+      }else if(kind==="isr"){
+        row.isr = e.currentTarget.checked;
+        renderAutoSummary();
+      }else if(kind==="supplement"){
+        row.supplement = e.currentTarget.checked;
+        const editor = root.querySelector(`[data-row-editor="${vi}|${rj}"]`);
+        if(editor) editor.hidden = !row.supplement;
+        renderAutoSummary();
+      }
+    }
+
+    function onClick(e){
+      const ctl = e.currentTarget.dataset.rowctl;
+      if(!ctl) return;
+      const [vi, rj, kind] = ctl.split("|");
+      if(kind!=="del") return;
+      const v = ns.STATE.angiography.vessels[Number(vi)];
+      if(isHypoplastic(v)) return;
+      if(v.segments.length<=1){
+        v.segments[0] = { segment:"", stenosis:"patent", isr:false, supplement:false, supplementText:"" };
+      }else{
+        v.segments.splice(Number(rj),1);
+      }
+      renderVessels();
+      recomputeLMIfNeeded();
+      renderAutoSummary();
+    }
+  }
+
+  function bifurcationHTML(vObj, i){
+    const b = vObj.bifurcation;
+    if(vObj.vessel === "LM"){
+      return `
+        <div class="medina">
+          <div class="mode">
+            <label><input type="checkbox" data-bif="${i}|toggle" ${b.enabled?'checked':''}/> Bifurcation</label>
+            <span class="badge">LM–LAD/LCx（自動）</span>
+            <span class="badge">Medina</span>
+          </div>
+          <div class="chips" style="${b.enabled ? '' : 'display:none'}">
+            <span class="pill ${b.bin.mb_prox? 'active':''}" style="pointer-events:none">${ns.getMedinaLabelsFor('LM','').mb_prox}</span>
+            <span class="pill ${b.bin.mb_dist? 'active':''}" style="pointer-events:none">${ns.getMedinaLabelsFor('LM','').mb_dist}</span>
+            <span class="pill ${b.bin.sb_ost ? 'active':''}" style="pointer-events:none">${ns.getMedinaLabelsFor('LM','').sb_ost}</span>
+            <span class="code">Medina ${b.medina_text}</span>
+            <span class="badge ${b.is_true?'true':''}">${b.is_true?'TRUE':'FALSE'}</span>
+            <span class="badge">（依 distal LM / ostial LAD / ostial LCx 是否 ≥50% 自動計算）</span>
+          </div>
+        </div>
+      `;
+    }
+    if(vObj.vessel === "RCA"){
+      const labels = ns.getMedinaLabelsFor("RCA","");
+      return `
+        <div class="medina">
+          <div class="mode">
+            <label><input type="checkbox" data-bif="${i}|toggle" ${b.enabled?'checked':''}/> Bifurcation</label>
+            <span class="badge">RCA–PDA/PLA</span>
+            <span class="badge">Medina</span>
+          </div>
+          <div class="chips" style="${b.enabled ? '' : 'display:none'}">
+            <span class="pill ${b.bin.mb_prox? 'active':''}" data-bif="${i}|bin|mb_prox">${labels.mb_prox}</span>
+            <span class="pill ${b.bin.mb_dist? 'active':''}" data-bif="${i}|bin|mb_dist">${labels.mb_dist}</span>
+            <span class="pill ${b.bin.sb_ost ? 'active':''}" data-bif="${i}|bin|sb_ost">${labels.sb_ost}</span>
+            <span class="code">Medina ${b.medina_text}</span>
+            <span class="badge ${b.is_true?'true':''}">${b.is_true?'TRUE':'FALSE'}</span>
+          </div>
+        </div>
+      `;
+    }
+    const siteOpts = ns.ENUMS.BIFURCATION_SITES[vObj.vessel] || [];
+    const labels = ns.getMedinaLabelsFor(vObj.vessel, b.site);
+    return `
+      <div class="medina">
+        <div class="mode">
+          <label><input type="checkbox" data-bif="${i}|toggle" ${b.enabled?'checked':''}/> Bifurcation</label>
+          <span class="badge">Site</span>
+          <select data-bif="${i}|site" ${b.enabled? "" : "disabled"}>
+            <option value="">-- 選擇 --</option>
+            ${siteOpts.map(s=>`<option value="${s}" ${s===b.site?'selected':''}>${s}</option>`).join("")}
+          </select>
+          <span class="badge">Medina</span>
+        </div>
+        <div class="chips" style="${b.enabled ? '' : 'display:none'}">
+          <span class="pill ${b.bin.mb_prox? 'active':''}" data-bif="${i}|bin|mb_prox">${labels.mb_prox}</span>
+          <span class="pill ${b.bin.mb_dist? 'active':''}" data-bif="${i}|bin|mb_dist">${labels.mb_dist}</span>
+          <span class="pill ${b.bin.sb_ost ? 'active':''}" data-bif="${i}|bin|sb_ost">${labels.sb_ost}</span>
+          <span class="code">Medina ${b.medina_text}</span>
+          <span class="badge ${b.is_true?'true':''}">${b.is_true?'TRUE':'FALSE'}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindBifurcationEvents(root, vObj, i){
+    root.querySelectorAll("[data-bif]").forEach(el=>{
+      el.addEventListener("click", handler);
+      el.addEventListener("change", handler);
+    });
+
+    function handler(e){
+      const [vi, type, sub] = e.currentTarget.dataset.bif.split("|");
+      const v = ns.STATE.angiography.vessels[Number(vi)];
+      if(isHypoplastic(v)) return;
+      const b = v.bifurcation;
+
+      if(type==="toggle"){
+        b.enabled = e.currentTarget.checked;
+        if(v.vessel==="LM"){
+          recomputeLM(v);
+        }else if(v.vessel==="RCA"){
+          b.site = "RCA–PDA/PLA";
+          b.labels = ns.getMedinaLabelsFor("RCA","");
+        }else{
+          b.labels = ns.getMedinaLabelsFor(v.vessel, b.site);
+        }
+      }else if(type==="site"){
+        b.site = e.currentTarget.value;
+        b.labels = ns.getMedinaLabelsFor(v.vessel, b.site);
+      }else if(type==="bin"){
+        const key = sub;
+        b.bin[key] = b.bin[key] ? 0 : 1;
+        b.medina_text = `${b.bin.mb_prox},${b.bin.mb_dist},${b.bin.sb_ost}`;
+        b.is_true = (b.bin.mb_prox + b.bin.mb_dist + b.bin.sb_ost >= 2);
+      }
+      if(v.vessel==="LM"){ recomputeLM(v); }
+      renderVessels();
+      renderAutoSummary();
+    }
+  }
+
+  function recomputeLMIfNeeded(){
+    const v = ns.STATE.angiography.vessels.find(x=>x.vessel==="LM");
+    if(v && v.bifurcation.enabled) recomputeLM(v);
+  }
+  function recomputeLM(vLM){
+    const res = ns.CALC.autoMedinaForLM(ns.STATE);
+    vLM.bifurcation.bin = res.bin;
+    vLM.bifurcation.medina_text = res.text;
+    vLM.bifurcation.is_true = res.is_true;
+    vLM.bifurcation.labels = ns.getMedinaLabelsFor("LM","");
+  }
+
+  /* ===== Equipment 管理 ===== */
+  function renderEquipManager(){
+    ensureClassOptionGC();
+    ensureBrandWidgets();
+    refreshBrandWidgets();
+
+    const chips = $("#equip-chips"); if(!chips) return;
+    chips.innerHTML = "";
+    ns.STATE.equipment.forEach(eq=>{
+      const el=document.createElement("span");
+      el.className="chip";
+      el.innerHTML=`<span class="mono">${eq.class}</span> ${eq.name}${eq.size?` ${eq.size}`:""} <span class="x" title="刪除" data-eqdel="${eq.id}">✕</span>`;
+      chips.appendChild(el);
+    });
+    chips.querySelectorAll("[data-eqdel]").forEach(x=>{
+      x.onclick=()=>{
+        const id=x.dataset.eqdel;
+        const i=ns.STATE.equipment.findIndex(e=>e.id===id);
+        if(i>=0) ns.STATE.equipment.splice(i,1);
+        const allSteps = Object.values(ns.STATE.pci.stepsByTarget || {}).flat();
+        allSteps.forEach(st=>{
+          if(st.targetItems){
+            Object.keys(st.targetItems).forEach(tid=>{
+              st.targetItems[tid] = (st.targetItems[tid]||[]).filter(it=>it.equipment_id!==id);
+              st.targetItems[tid].forEach(it => { if(it.support_mc_id === id) it.support_mc_id = ""; });
+            });
+          }
+        });
+        renderEquipManager(); renderSteps(); renderAutoSummary();
+      };
+    });
+
+    $("#eq-class").onchange=()=>{
+      const c=$("#eq-class").value;
+      $("#eq-size-wrap").style.display = (c==="MC"||c==="AC"||c==="GC") ? "none" : "";
+      refreshBrandWidgets();
+    };
+
+    $("#btn-add-eq").onclick=()=>{
+      const cls=$("#eq-class").value;
+      const isPicker = Array.isArray(BRAND_OPTIONS[cls]);
+
+      let name = "";
+      if(isPicker){
+        const sel=$("#eq-name-select");
+        const other=$("#eq-name-other");
+        if(sel.value===OTHER_VALUE){
+          name = (other.value||"").trim();
+        }else{
+          name = sel.value || "";
+        }
+      }else{
+        name = ($("#eq-name").value||"").trim();
+      }
+
+      let size=$("#eq-size").value.trim();
+      if(cls==="BC" && name.toLowerCase()==="stent balloon"){ size=""; }
+      if(cls==="GC"||cls==="MC"||cls==="AC"){ size=""; } // GC/MC/AC 不填 size；BC/DES 保留尺寸
+      if(!name && cls!=="GW"){ alert("請填名稱（GW 可空）"); return; }
+
+      const eq=ns.newEquipment(cls,name,size);
+      ns.STATE.equipment.push(eq);
+
+      $("#eq-name").value="";
+      if($("#eq-name-select")) $("#eq-name-select").value="";
+      if($("#eq-name-other")) $("#eq-name-other").value="";
+
+      renderEquipManager(); renderSteps(); renderAutoSummary();
+    };
+
+    $("#btn-load-presets").onclick=()=>{
+      const add=(c,n,s)=>ns.STATE.equipment.push(ns.newEquipment(c,n,s));
+
+      add("GC", "EBU", "3.5"); add("GC", "SAL", "1"); add("GC", "JR",  "4");
+      add("GW","Sion",""); add("GW","Runthrough","");
+      add("BC","Artimes","3.0×15"); add("BC","Pantera LEO (NC)","3.0×20");
+      add("DES","XIENCE skypoint","3.0×38");
+      renderEquipManager(); renderSteps(); renderAutoSummary();
+    };
+  }
+
+  /* ===== Targets Manager ===== */
+  function ensureTargets(){
+    if(!Array.isArray(ns.STATE.pci.targets) || ns.STATE.pci.targets.length===0){
+      ns.STATE.pci.targets = [ ns.newTarget("target 1") ];
+    }
+    const ids = ns.STATE.pci.targets.map(t=>t.id);
+    if(!ns.STATE.pci.ui_active_targetId || !ids.includes(ns.STATE.pci.ui_active_targetId)){
+      ns.STATE.pci.ui_active_targetId = ns.STATE.pci.targets[0].id;
+    }
+    ns.STATE.pci.steps.forEach(st=>{
+      if(!st.ui_active_targetId || !ids.includes(st.ui_active_targetId)){
+        st.ui_active_targetId = ns.STATE.pci.ui_active_targetId;
+      }
+      st.targetItems = st.targetItems || {};
+    });
+  }
+
+    function targetTabText(t, idx){
+      const label = (t.label || "").trim();
+      const mv    = (t.main_vessel || "").trim();
+      const seg   = (t.segment || "").trim();
+
+      const suffix = label
+        ? ` – ${label}`
+        : (mv || seg) ? ` – ${mv}${seg ? ` - ${seg}` : ""}` : "";
+
+      return `Target ${idx}${suffix}`;
+    }
+
+  
+  
+  function renderTargetsManager(){
+    ensureTargets();
+    const bar = $("#targets-bar"); if(!bar) return;
+    const activeId = ns.STATE.pci.ui_active_targetId;
+    bar.innerHTML = ns.STATE.pci.targets.map((t,i) =>
+      `<button class="tgt-tab ${t.id===activeId?'active':''}" data-tgt="${t.id}">${targetTabText(t, i+1)}</button>`
+    ).join("");
+
+
+    const active = ns.STATE.pci.targets.find(t=>t.id===activeId);
+    const labelInput = $("#active-target-label");
+    if(labelInput){ labelInput.value = active?.label || ""; }
+
+    // Two-level picker for active target
+    const mvSel = $("#active-target-main-vessel");
+    const segSel = $("#active-target-segment");
+    if(mvSel && segSel){
+      const mvOpts = mainVessels();
+      mvSel.innerHTML = `<option value="">-- 主幹血管 --</option>` + mvOpts.map(v=>`<option value="${v}" ${active?.main_vessel===v?'selected':''}>${v}</option>`).join("");
+      const segs = active?.main_vessel ? segsOf(active.main_vessel) : [];
+      segSel.innerHTML = `<option value="">(可不填)</option>` + segs.map(s=>`<option value="${s}" ${active?.segment===s?'selected':''}>${s}</option>`).join("");
+      mvSel.onchange = (e)=>{ const t = ns.STATE.pci.targets.find(x=>x.id===activeId); if(t){ t.main_vessel = e.target.value; t.segment = ""; renderTargetsManager(); renderSteps(); renderAutoSummary(); } };
+      segSel.onchange = (e)=>{ const t = ns.STATE.pci.targets.find(x=>x.id===activeId);   if(t){ t.segment = e.target.value; renderTargetsManager(); renderAutoSummary(); }};
+    }
+
+    bar.querySelectorAll("[data-tgt]").forEach(btn=>{
+      btn.onclick=()=>{
+        ns.STATE.pci.ui_active_targetId = btn.dataset.tgt;
+        ns.STATE.pci.steps.forEach(st=>{
+          if(!st.ui_active_targetId) st.ui_active_targetId = ns.STATE.pci.ui_active_targetId;
+        });
+        renderTargetsManager(); renderSteps(); renderAutoSummary();
+      };
+    });
+
+    $("#btn-add-target").onclick=()=>{
+      const n = ns.STATE.pci.targets.length + 1;
+      const t = ns.newTarget(`target ${n}`);
+      ns.STATE.pci.targets.push(t);
+      ns.STATE.pci.ui_active_targetId = t.id;
+      renderTargetsManager(); renderSteps(); renderAutoSummary();
+    };
+
+    labelInput.oninput = (e)=>{
+      const t = ns.STATE.pci.targets.find(x=>x.id===ns.STATE.pci.ui_active_targetId);
+      if(t){ t.label = e.target.value; renderTargetsManager(); renderAutoSummary(); }
+    };
+  }
+
+  /* ===== Steps ===== */
+  function ensureStep(step){
+    ensureTargets();
+    step.targetItems = step.targetItems || {};
+    step.supplement = step.supplement === true;
+    step.supplementText = typeof step.supplementText === "string" ? step.supplementText : "";
+    const ids = ns.STATE.pci.targets.map(t=>t.id);
+    if(!step.ui_active_targetId || !ids.includes(step.ui_active_targetId)){
+      step.ui_active_targetId = ns.STATE.pci.ui_active_targetId;
+    }
+  }
+
+  function renderSteps(){
+    const list=$("#steps-list"); if(!list) return;
+    list.innerHTML="";
+    ns.STATE.pci.steps.forEach((step,idx)=>{
+      list.appendChild(renderStepCard(step,idx));
+    });
+  }
+
+  function actionButtonsHTML(step, idx){
+    return `<div class="action-group" data-step="${idx}|actions">
+      ${ns.ENUMS.ACTIONS.map(a=>`<span class="action-chip ${a===step.action?'active':''}" data-act="${a}">${a}</span>`).join("")}
+    </div>`;
+  }
+
+  function renderStepCard(step, idx){
+    ensureStep(step);
+    const allowed = ns.ENUMS.ACTION_EQUIP_CLASSES[step.action] || [];
+    const activeTgtId = step.ui_active_targetId;
+    const items = step.targetItems[activeTgtId] || (step.targetItems[activeTgtId]=[]);
+
+    const card=document.createElement("div");
+    card.className="card step-card";
+    card.innerHTML = `
+      <div class="card-header">
+        <div class="top">
+          <strong>Step #${idx+1}</strong>
+          ${actionButtonsHTML(step, idx)}
+        </div>
+        <div class="row-actions">
+         <label class="flag-check"><input type="checkbox" data-step="${idx}|supplement" ${step.supplement?'checked':''}/> 補充 **</label>
+         <button class="icon-btn primary" data-step="${idx}|next">Next step</button>
+         <button class="icon-btn" data-step="${idx}|nextTarget">Next target</button>
+         <button class="icon-btn success" data-step="${idx}|final">Final</button>
+         <button class="icon-btn danger" data-step="${idx}|del">刪除</button>
+      </div>
+
+      </div>
+      <div class="card-body">
+        <div class="supplement-editor" data-step-editor ${step.supplement===true?'':'hidden'}>
+          <label>補充內容<textarea rows="3" data-step="${idx}|supplementText" placeholder="輸入補充內容，可換行">${escapeEditorText(step.supplementText)}</textarea></label>
+        </div>
+        <div class="target-tabs">
+          ${ns.STATE.pci.targets.map((t,i)=>`<button class="tgt-tab ${t.id===activeTgtId?'active':''}" data-step="${idx}|tgt|sel|${t.id}">${targetTabText(t, i+1)}</button>`).join("")}
+        </div>
+
+
+        ${step.action!=="Free text" ? `
+        <div class="selector" style="margin-top:8px">
+          <div class="ms">
+            <label class="title">with Equipment</label>
+            <select multiple size="4" data-step="${idx}|equipms">
+              ${ns.STATE.equipment
+                .filter(eq=>allowed.includes(eq.class))
+                .map(eq=>`<option value="${eq.id}" ${items.some(it=>it.equipment_id===eq.id)?'selected':''}>[${eq.class}] ${eq.name}${eq.size?` ${eq.size}`:""}</option>`)
+                .join("")}
+            </select>
+          </div>
+        </div>` : ""}
+
+        <div class="dyn">
+          ${stepDynamicRowsHTML(step, idx, activeTgtId)}
+        </div>
+
+        ${step.action==="Free text" ? `
+        <hr class="sep"/>
+        <div class="field">
+          <label>Free text</label>
+          <textarea rows="3" data-step="${idx}|note">${escapeEditorText(step.note)}</textarea>
+        </div>` : ""}
+      </div>
+    `;
+
+    // 動作按鈕
+    card.querySelectorAll(`[data-step="${idx}|actions"] .action-chip`).forEach(ch=>{
+      ch.onclick=()=>{
+        step.action = ch.dataset.act;
+        if(step.targetItems[activeTgtId]) step.targetItems[activeTgtId] = [];
+        renderSteps(); renderAutoSummary();
+      };
+    });
+
+// Next / Next target / Final / 刪除
+card.querySelectorAll("[data-step]").forEach(btn=>{
+  const parts = btn.dataset.step.split("|");
+  const which = parts[1];
+
+  if(which === "supplement"){
+    btn.onchange = ()=>{
+      step.supplement = btn.checked;
+      const editor = card.querySelector('[data-step-editor]');
+      if(editor) editor.hidden = !step.supplement;
+      renderAutoSummary();
+    };
+  }else if(which === "supplementText"){
+    btn.oninput = ()=>{ step.supplementText = btn.value; renderAutoSummary(); };
+  }else if(which === "next"){
+    btn.onclick = ()=>{
+      const s = ns.newStep();
+      s.ui_active_targetId = ns.STATE.pci.ui_active_targetId;
+      ns.STATE.pci.steps.splice(idx+1, 0, s);
+      renderSteps();
+    };
+  }else if(which === "nextTarget"){
+    btn.onclick = ()=>{
+      // 1) 插入一句（Free text）說明
+      addFreeTextAfter(idx, NEXT_TARGET_TEXT);
+      // 2) 切下一個 target 分頁
+      switchToNextTarget();
+      // 3) 重新渲染（target 切換也會讓 app.js alias 到下一個 target 的 steps）
+      renderTargetsManager();
+      renderSteps();
+      renderAutoSummary();
+    };
+  }else if(which === "final"){
+    btn.onclick = ()=>{
+      // 只插入一句 Final 敘述（不切換 target）
+      addFreeTextAfter(idx, FINAL_TEXT);
+      renderSteps();
+      renderAutoSummary();
+    };
+  }else if(which === "del"){
+    btn.onclick = ()=>{
+      ns.STATE.pci.steps.splice(idx, 1);
+      renderSteps();
+      renderAutoSummary();
+    };
+  }
+});
+
+
+    // 切換 step 的 active target
+    card.querySelectorAll(`[data-step^="${idx}|tgt|sel|"]`).forEach(tab=>{
+      tab.onclick=()=>{
+        const tid = tab.dataset.step.split("|")[3];
+        step.ui_active_targetId = tid;
+        renderSteps();
+      };
+    });
+
+    // multi-select（限目前 step 的目前 target）
+  const ms = card.querySelector(`[data-step="${idx}|equipms"]`);
+
+    if(ms){
+  ms.onchange = ()=>{
+    ensureStep(step);
+    const tid = step.ui_active_targetId;
+    const arr = step.targetItems[tid] || (step.targetItems[tid] = []);
+
+    // 目前選取的設備 id（多選）
+    const selected = Array.from(ms.selectedOptions).map(o => o.value);
+    const selectedSet = new Set(selected);
+
+    // 以 equipment_id 建立索引，便於查重
+    const byId = new Map(arr.map(it => [it.equipment_id, it]));
+
+    // 只為「新選進來但還不存在」的 id 建立 item；已存在的不重複加入
+    selected.forEach(id => {
+      if (byId.has(id)) return; // 已存在 -> 不重複 push
+      const eq = ns.CALC.findEquipById(id); if(!eq) return;
+      const snap = ns.CALC.snapshot(eq);
+
+      const item = { equipment_id:id, equipment_snapshot:snap, target:{}, params:{} };
+
+      // 依動作給預設 target/參數
+      const tgtObj  = ns.STATE.pci.targets.find(x => x.id === tid);
+      const tgtMain = tgtObj?.main_vessel || "";
+
+      if (step.action === "Wired" || step.action === "Re-wired"){
+        const allow  = ns.ENUMS.WIRE_TARGET_VESSELS || [];
+        const preset = allow.includes(tgtMain) ? tgtMain : "LAD";
+        item.target  = { type:"vessel", code:preset, custom:"" };
+      } else if (step.action === "Pre-dilated" || step.action === "Post-dilated"){
+        const d = step.action==="Pre-dilated" ? ns.ENUMS.DEFAULTS.pre : ns.ENUMS.DEFAULTS.post;
+        item.target  = { type:"segment", vessel:tgtMain, code:"", custom:"" };
+        item.params  = { pressure_atm:d.atm, seconds:d.sec };
+      } else if (step.action === "Deployed"){
+        item.target  = { type:"segment", vessel:tgtMain, code:"", custom:"" };
+        const secs = (snap.class==="DCB") ? ns.ENUMS.DEFAULTS.deploy.DCB_sec
+                                          : ns.ENUMS.DEFAULTS.deploy.DES_BMS_sec;
+        item.params  = { hold_policy:"nominal", seconds:secs };
+      }
+
+      arr.push(item);
+      byId.set(id, item);
+    });
+
+    // 移除「已不再被選取」的項目，並且順帶去重（保留每個 id 的第一個）
+    const seen = new Set();
+    const next = [];
+    for (const it of arr){
+      if (!selectedSet.has(it.equipment_id)) continue; // 取消勾選 -> 移除
+      if (seen.has(it.equipment_id)) continue;         // 去重
+      seen.add(it.equipment_id);
+      next.push(it);
+    }
+    step.targetItems[tid] = next;
+
+    renderSteps();
+    renderAutoSummary();
+  };
+}
+
+
+    // 監聽動態列：含兩層式 vessel/segment 與參數與 Pre-finding
+    bindDynamicRowEvents(card);
+
+    // Support-of MC and FFR inputs
+    card.querySelectorAll('[data-it*="|support|"]')?.forEach(sel=>{
+      sel.addEventListener("change",(e)=>{
+        const [i, tid, , j, sub] = e.currentTarget.dataset.it.split("|");
+        const stepRef = ns.STATE.pci.steps[Number(i)];
+        const arr = stepRef.targetItems[tid] || [];
+        const item = arr[Number(j)];
+        if(!item) return;
+        if(sub==="toggle"){
+          if(!e.currentTarget.checked){ item.support_mc_id = ""; }
+        }else if(sub==="mc"){
+          item.support_mc_id = e.currentTarget.value;
+        }
+        renderAutoSummary();
+      });
+    });
+
+    card.querySelectorAll("[data-step*='|ffr|']")?.forEach(el=>{
+      el.addEventListener(el.type==="checkbox" ? "change" : "input", (e)=>{
+        const [i, type, key] = e.currentTarget.dataset.step.split("|");
+        const stepRef = ns.STATE.pci.steps[Number(i)];
+        stepRef.ffr = stepRef.ffr || { base_pdpa:"", adenosine_200:"", adenosine_400:"", adenosine_800:"", no_drift:false };
+        if(key==="drift"){ stepRef.ffr.no_drift = e.currentTarget.checked; }
+        if(key==="base") stepRef.ffr.base_pdpa = e.currentTarget.value;
+        if(key==="a200") stepRef.ffr.adenosine_200 = e.currentTarget.value;
+        if(key==="a400") stepRef.ffr.adenosine_400 = e.currentTarget.value;
+        if(key==="a800") stepRef.ffr.adenosine_800 = e.currentTarget.value;
+        renderAutoSummary();
+      });
+    });
+
+    if(step.action==="Free text"){
+      card.querySelector(`[data-step="${idx}|note"]`)?.addEventListener("input",(e)=>{
+        step.note=e.target.value; renderAutoSummary();
+      });
+    }
+
+    return card;
+  }
+
+  function bindDynamicRowEvents(card){
+    // 切換 vessel
+    card.querySelectorAll('[data-it*="|tgtv|"]')?.forEach(sel=>{
+      sel.addEventListener("change", (e)=>{
+        const [i, tid, , j] = e.currentTarget.dataset.it.split("|");
+        const stepRef = ns.STATE.pci.steps[Number(i)];
+        const arr = stepRef.targetItems[tid] || [];
+        const item = arr[Number(j)];
+        if(!item) return;
+        item.target.vessel = e.currentTarget.value || "";
+        item.target.code = "";
+        renderSteps(); renderAutoSummary();
+      });
+    });
+
+    // 切換 segment
+    card.querySelectorAll('[data-it*="|tgts|"]')?.forEach(sel=>{
+      sel.addEventListener("change", (e)=>{
+        const [i, tid, , j] = e.currentTarget.dataset.it.split("|");
+        const stepRef = ns.STATE.pci.steps[Number(i)];
+        const arr = stepRef.targetItems[tid] || [];
+        const item = arr[Number(j)];
+        if(!item) return;
+        item.target.code = e.currentTarget.value || "";
+        renderAutoSummary();
+      });
+    });
+
+    // Pre-dilated finding（undilated / recoil）
+    card.querySelectorAll("[data-itfind]").forEach(btn=>{
+      btn.addEventListener("click", (e)=>{
+        const [i, tid, j, kind] = e.currentTarget.dataset.itfind.split("|");
+        const stepRef = ns.STATE.pci.steps[Number(i)];
+        const arr = stepRef.targetItems[tid] || [];
+        const item = arr[Number(j)];
+        if(!item) return;
+        item.finding = (item.finding===kind) ? null : kind; // toggle
+        renderSteps(); renderAutoSummary();
+      });
+    });
+
+    // 其他 input（param/custom 等）
+    card.querySelectorAll("[data-it]").forEach(el=>{
+      if(el.dataset.it.includes("|tgtv|") || el.dataset.it.includes("|tgts|")) return;
+      el.addEventListener("input", ()=>{
+        const [i, tid, prop, j, sub] = el.dataset.it.split("|");
+        const stepRef = ns.STATE.pci.steps[Number(i)];
+        const arr = stepRef.targetItems[tid] || [];
+        const item = arr[Number(j)];
+        if(!item) return;
+
+        if(prop==="tgt"){
+          if(sub==="code") item.target.code = el.value;
+          if(sub==="custom") item.target.custom = el.value;
+        }else if(prop==="param"){
+          if(sub==="atm") item.params.pressure_atm = Number(el.value)||0;
+          if(sub==="sec") item.params.seconds = Number(el.value)||0;
+        }
+        renderAutoSummary();
+      });
+    });
+  }
+
+  function stepDynamicRowsHTML(step, idx, activeTgtId){
+    ensureStep(step);
+    if(step.action==="Free text") return "";
+    const arr = step.targetItems[activeTgtId] || [];
+
+    return arr.map((it,j)=>{
+      const snap=it.equipment_snapshot||{};
+      const title = `[${snap.class}] ${snap.name || snap.class}${snap.size?` ${snap.size}`:""}`;
+
+      if(step.action==="Wired"||step.action==="Re-wired"){
+        return `
+          <div class="target-row">
+            <div class="title">${title}</div>
+            <div class="field">
+              <label>to Vessel</label>
+              <select data-it="${idx}|${activeTgtId}|tgt|${j}|code">
+                ${ns.ENUMS.WIRE_TARGET_VESSELS.map(v=>`<option value="${v}" ${it.target.code===v?'selected':''}>${v}</option>`).join("")}
+              </select>
+            </div>
+            <div class="field">
+              <label>Other（自填）</label>
+              <input data-it="${idx}|${activeTgtId}|tgt|${j}|custom" placeholder="自訂血管位置" value="${it.target.custom || ""}"/>
+            </div>
+            <div class="field">
+              <label><input type="checkbox" data-it="${idx}|${activeTgtId}|support|${j}|toggle" ${it.support_mc_id?'checked':''} /> with support of</label>
+              <select data-it="${idx}|${activeTgtId}|support|${j}|mc">
+                <option value="">-- MC --</option>
+                ${ns.STATE.equipment.filter(e=>e.class==="MC").map(e=>`<option value="${e.id}" ${(it.support_mc_id===e.id)?'selected':''}>${e.name}${e.size?` ${e.size}`:""}</option>`).join("")}
+              </select>
+            </div>
+            <div></div>
+          </div>
+        `;
+      }else if(step.action==="Pre-dilated"||step.action==="Post-dilated"||step.action==="Deployed"){
+        if(!it.target.vessel){
+          const tgtObj = ns.STATE.pci.targets.find(x=>x.id===activeTgtId);
+          it.target.vessel = (tgtObj?.main_vessel || "") || inferVesselFromSegment(it.target.code);
+        }
+
+
+        const vesselOpts = `<option value="">-- 主幹血管 --</option>` +
+          mainVessels().map(v => `<option value="${v}" ${it.target.vessel===v?'selected':''}>${v}</option>`).join("");
+
+        const segList = it.target.vessel ? segsOf(it.target.vessel) : [];
+        const segOpts = `<option value="">-- 節段 --</option>` +
+          segList.map(s => `<option value="${s}" ${it.target.code===s?'selected':''}>${s}</option>`).join("");
+
+        const secDefault = snap.class==="DCB" ? ns.ENUMS.DEFAULTS.deploy.DCB_sec : ns.ENUMS.DEFAULTS.deploy.DES_BMS_sec;
+        const secondsVal = (step.action==="Deployed" ? (it.params?.seconds ?? secDefault) : (it.params?.seconds ?? ""));
+
+        const preFindingBtns = (step.action==="Pre-dilated") ? `
+          <div class="field">
+            <label>finding</label>
+            <div class="btn-group">
+              <button type="button" class="icon-btn ${it.finding==='undilated'?'primary':''}" data-itfind="${idx}|${activeTgtId}|${j}|undilated">undilated</button>
+              <button type="button" class="icon-btn ${it.finding==='recoil'?'primary':''}" data-itfind="${idx}|${activeTgtId}|${j}|recoil">recoil</button>
+              <button type="button" class="icon-btn ${it.finding==='dissection'?'primary':''}" data-itfind="${idx}|${activeTgtId}|${j}|dissection">dissection</button>
+            </div>
+          </div>
+        ` : "";
+
+        return `
+          <div class="target-row">
+            <div class="title">${title}</div>
+
+            <div class="field">
+              <label>Main vessel</label>
+              <select data-it="${idx}|${activeTgtId}|tgtv|${j}|vessel">
+                ${vesselOpts}
+              </select>
+            </div>
+
+            <div class="field">
+              <label>Segment</label>
+              <select data-it="${idx}|${activeTgtId}|tgts|${j}|segment" ${it.target.vessel ? "" : "disabled"}>
+                ${segOpts}
+              </select>
+            </div>
+
+            ${step.action==="Deployed" ? `
+              <div class="field">
+                <label>nominal for (sec)</label>
+                <input type="number" min="1" max="300" data-it="${idx}|${activeTgtId}|param|${j}|sec" value="${secondsVal}"/>
+              </div>
+              <div class="field">
+                <label>（optional）@ atm</label>
+                <input type="number" min="1" max="40" data-it="${idx}|${activeTgtId}|param|${j}|atm" value="${it.params?.pressure_atm ?? ''}"/>
+              </div>
+            ` : `
+              <div class="field">
+                <label>up to</label>
+                <input type="number" min="1" max="40" data-it="${idx}|${activeTgtId}|param|${j}|atm" value="${it.params?.pressure_atm ?? ''}"/>
+              </div>
+              <div class="field">
+                <label>atm for</label>
+                <input type="number" min="1" max="300" data-it="${idx}|${activeTgtId}|param|${j}|sec" value="${secondsVal}"/>
+              </div>
+            `}
+            ${preFindingBtns}
+          </div>
+        `;
+      }
+      else if(step.action==="Engaged"){
+        return `
+          <div class="target-row">
+            <div class="title">${title}</div>
+            <div class="field">
+              <label>at</label>
+              <select data-it="${idx}|${activeTgtId}|tgt|${j}|code">
+                ${["LCA","RCA"].map(x=>`<option value="${x}" ${it.target.code===x?'selected':''}>${x}</option>`).join("")}
+              </select>
+            </div>
+          </div>`;
+      }
+      else if(step.action==="Advanced"){
+        return `
+          <div class="target-row">
+            <div class="title">${title}</div>
+            <div class="field"><em>No location needed.</em></div>
+          </div>`;
+      }
+      else if(step.action==="Checked FFR"){
+        const f = step.ffr || (step.ffr = { base_pdpa:"", adenosine_200:"", adenosine_400:"", adenosine_800:"", no_drift:false });
+        return `
+          <div class="target-row">
+            <div class="title">FFR recording</div>
+            <div class="field"><label>Premed NTG 200 mcg IC, Pd/Pa</label><input data-step="${idx}|ffr|base" value="${f.base_pdpa||""}"/></div>
+            <div class="field"><label>Adenosine 200 mcg IC: Pd/Pa</label><input data-step="${idx}|ffr|a200" value="${f.adenosine_200||""}"/></div>
+            <div class="field"><label>Adenosine 400 mcg IC: Pd/Pa</label><input data-step="${idx}|ffr|a400" value="${f.adenosine_400||""}"/></div>
+            <div class="field"><label>Adenosine 800 mcg IC: Pd/Pa</label><input data-step="${idx}|ffr|a800" value="${f.adenosine_800||""}"/></div>
+            <div class="field"><label><input type="checkbox" data-step="${idx}|ffr|drift" ${f.no_drift?'checked':''} /> No pressure drift when pulling out</label></div>
+          </div>`;
+      }
+      return "";
+    }).join("");
+  }
+
+  // Export
+  ns.UI={ renderAll };
+})(window.CAGPCI);
+
+function renderRHC(){
+  const wrap = document.querySelector("#rhc-body");
+  if(!wrap) return;
+
+  const R = (window.CAGPCI.STATE.rhc ||= {});
+
+  // 產 HTML
+  wrap.innerHTML = `
+    <div class="stack gap-12">
+
+      <div class="row">
+        <div class="field"><label>Height (cm)</label><input id="rhc-h" type="number" min="0" value="${R.height_cm??""}"></div>
+        <div class="field"><label>Weight (kg)</label><input id="rhc-w" type="number" min="0" value="${R.weight_kg??""}"></div>
+        <div class="field"><label>Age (y)</label><input id="rhc-age" type="number" min="0" value="${R.age??""}"></div>
+      </div>
+
+      <div class="row">
+        <div class="field"><label>SaO₂ (%)</label><input id="rhc-sao2" type="number" min="0" max="100" value="${R.sao2??""}"></div>
+        <div class="field"><label>Hb (g/dL)</label><input id="rhc-hb" type="number" min="0" step="0.1" value="${R.hb??""}"></div>
+        <div class="field"><label>CO (thermodilution, L/min)</label><input id="rhc-co-td" type="number" min="0" step="0.1" value="${R.co_td??""}"></div>
+      </div>
+
+      <div class="row">
+        <div class="field"><label>PCWP (mmHg)</label><input id="rhc-pcwp" type="number" min="0" step="0.1" value="${R.pcwp??""}"></div>
+        <div class="field"><label>MPA (s/d/m)</label>
+          <div class="row" style="gap:6px">
+            <input id="rhc-mpa-s" type="number" min="0" step="0.1" placeholder="s" value="${R.mpa_sys??""}">
+            <input id="rhc-mpa-d" type="number" min="0" step="0.1" placeholder="d" value="${R.mpa_dia??""}">
+            <input id="rhc-mpa-m" type="number" min="0" step="0.1" placeholder="m" value="${R.mpa_mean??""}">
+          </div>
+        </div>
+        <div class="field"><label>MPA SvO₂ (%)</label><input id="rhc-mpa-svo2" type="number" min="0" max="100" value="${R.mpa_svo2??""}"></div>
+      </div>
+
+      <div class="row">
+        <div class="field"><label>LPA (s/d/m)</label>
+          <div class="row" style="gap:6px">
+            <input id="rhc-lpa-s" type="number" min="0" step="0.1" value="${R.lpa_sys??""}">
+            <input id="rhc-lpa-d" type="number" min="0" step="0.1" value="${R.lpa_dia??""}">
+            <input id="rhc-lpa-m" type="number" min="0" step="0.1" value="${R.lpa_mean??""}">
+          </div>
+        </div>
+        <div class="field"><label>RPA (s/d/m)</label>
+          <div class="row" style="gap:6px">
+            <input id="rhc-rpa-s" type="number" min="0" step="0.1" value="${R.rpa_sys??""}">
+            <input id="rhc-rpa-d" type="number" min="0" step="0.1" value="${R.rpa_dia??""}">
+            <input id="rhc-rpa-m" type="number" min="0" step="0.1" value="${R.rpa_mean??""}">
+          </div>
+        </div>
+        <div class="field"><label>RV (EDP) / SvO₂ (%)</label>
+          <div class="row" style="gap:6px">
+            <input id="rhc-rv-edp" type="number" min="0" step="0.1" placeholder="EDP" value="${R.rv_edp??""}">
+            <input id="rhc-rv-svo2" type="number" min="0" max="100" placeholder="SvO₂" value="${R.rv_svo2??""}">
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field"><label>RA mean (mmHg)</label><input id="rhc-ra-mean" type="number" min="0" step="0.1" value="${R.ra_mean??""}"></div>
+        <div class="field"><label>RA SvO₂ u/m/l (%)</label>
+          <div class="row" style="gap:6px">
+            <input id="rhc-ra-svo2-u" type="number" min="0" max="100" placeholder="upper" value="${R.ra_svo2_u??""}">
+            <input id="rhc-ra-svo2-m" type="number" min="0" max="100" placeholder="mid"   value="${R.ra_svo2_m??""}">
+            <input id="rhc-ra-svo2-l" type="number" min="0" max="100" placeholder="lower" value="${R.ra_svo2_l??""}">
+          </div>
+        </div>
+        <div class="field"><label>SVC mean / SvO₂ (%)</label>
+          <div class="row" style="gap:6px">
+            <input id="rhc-svc-mean" type="number" min="0" step="0.1" placeholder="mean" value="${R.svc_mean??""}">
+            <input id="rhc-svc-svo2" type="number" min="0" max="100" placeholder="SvO₂" value="${R.svc_svo2??""}">
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field"><label>IVC mean / SvO₂ (%)</label>
+          <div class="row" style="gap:6px">
+            <input id="rhc-ivc-mean" type="number" min="0" step="0.1" placeholder="mean" value="${R.ivc_mean??""}">
+            <input id="rhc-ivc-svo2" type="number" min="0" max="100" placeholder="SvO₂" value="${R.ivc_svo2??""}">
+          </div>
+        </div>
+      </div>
+
+      <hr class="sep"/>
+
+      <div class="row">
+        <div class="field">
+          <label>Calculated RA SvO₂ (%) = (3×SVC + IVC)/4</label>
+          <input id="rhc-cra" readonly value="${R.calc_ra_svo2??""}">
+
+        </div>
+        <div class="field"><label>BSA (m²)</label><input id="rhc-bsa" readonly value="${R.bsa_m2??""}"></div>
+        <div class="field"><label>VO₂ (mL/min)</label><input id="rhc-vo2" readonly value="${R.vo2_ml_min??""}"></div>
+      </div>
+
+      <div class="row">
+        <div class="field"><label>CO (Fick, L/min)</label><input id="rhc-co-fick" readonly value="${R.co_fick??""}"></div>
+        <div class="field"><label>PVR by TD (WU / dynes)</label><input id="rhc-pvr-td" readonly value="${R.pvr_wu_td??""}${R.pvr_dynes_td?` / ${R.pvr_dynes_td}`:""}"></div>
+        <div class="field"><label>PVR by Fick (WU / dynes)</label><input id="rhc-pvr-fick" readonly value="${R.pvr_wu_fick??""}${R.pvr_dynes_fick?` / ${R.pvr_dynes_fick}`:""}"></div>
+      </div>
+    </div>
+  `;
+
+  // 綁定事件（任何變更即重算＋更新 Summary 預覽）
+  wrap.querySelectorAll("input").forEach(inp=>{
+    inp.addEventListener("input", recompute);
+  });
+
+  function val(id){ const el = wrap.querySelector(id); return el ? el.value.trim() : ""; }
+  function setv(id, v){ const el=wrap.querySelector(id); if(el) el.value = (v ?? ""); }
+
+  function fmt2(x){ return (isFinite(x) ? (+x).toFixed(2) : ""); }
+
+  function recompute(){
+    // 把表單值回寫 state
+    Object.assign(R, {
+      height_cm: val("#rhc-h"),
+      weight_kg: val("#rhc-w"),
+      age:       val("#rhc-age"),
+      sao2:      val("#rhc-sao2"),
+      hb:        val("#rhc-hb"),
+      co_td:     val("#rhc-co-td"),
+
+      pcwp: val("#rhc-pcwp"),
+
+      mpa_sys:  val("#rhc-mpa-s"),  mpa_dia:  val("#rhc-mpa-d"),
+      mpa_mean: val("#rhc-mpa-m"),  mpa_svo2: val("#rhc-mpa-svo2"),
+
+      lpa_sys:  val("#rhc-lpa-s"),  lpa_dia:  val("#rhc-lpa-d"),  lpa_mean: val("#rhc-lpa-m"),
+      rpa_sys:  val("#rhc-rpa-s"),  rpa_dia:  val("#rhc-rpa-d"),  rpa_mean: val("#rhc-rpa-m"),
+
+      rv_edp:   val("#rhc-rv-edp"), rv_svo2:  val("#rhc-rv-svo2"),
+      ra_mean:  val("#rhc-ra-mean"),
+      ra_svo2_u:val("#rhc-ra-svo2-u"),
+      ra_svo2_m:val("#rhc-ra-svo2-m"),
+      ra_svo2_l:val("#rhc-ra-svo2-l"),
+
+      svc_mean: val("#rhc-svc-mean"), svc_svo2: val("#rhc-svc-svo2"),
+      ivc_mean: val("#rhc-ivc-mean"), ivc_svo2: val("#rhc-ivc-svo2")
+    });
+
+    // 計算
+    const bsa = window.CAGPCI.CALC.bsa_m2(R.height_cm, R.weight_kg);
+    const vo2 = window.CAGPCI.CALC.vo2_ml_min(R.age, bsa);
+    const cRA = window.CAGPCI.CALC.mvb_svo2_pct(R.svc_svo2, R.ivc_svo2); // 只做顯示
+    const coF = window.CAGPCI.CALC.co_fick(vo2, R.sao2, R.mpa_svo2, R.hb); // ← 用 MPA SvO₂
+
+
+    const pvrWU_TD    = window.CAGPCI.CALC.pvr_wu(R.mpa_mean, R.pcwp, R.co_td);
+    const pvrDynes_TD = window.CAGPCI.CALC.pvr_dynes(pvrWU_TD);
+
+    const pvrWU_F     = window.CAGPCI.CALC.pvr_wu(R.mpa_mean, R.pcwp, coF);
+    const pvrDynes_F  = window.CAGPCI.CALC.pvr_dynes(pvrWU_F);
+
+    // 反填顯示
+    setv("#rhc-bsa",  fmt2(bsa));
+    setv("#rhc-vo2",  fmt2(vo2));
+    setv("#rhc-cra",  fmt2(cRA));
+    setv("#rhc-co-fick", fmt2(coF));
+    setv("#rhc-pvr-td",   (isFinite(pvrWU_TD) ? `${fmt2(pvrWU_TD)} / ${fmt2(pvrDynes_TD)}` : ""));
+    setv("#rhc-pvr-fick", (isFinite(pvrWU_F)  ? `${fmt2(pvrWU_F)} / ${fmt2(pvrDynes_F)}`   : ""));
+
+    // 存入 state（可供 summary 使用）
+    Object.assign(R, {
+      calc_ra_svo2: isFinite(cRA) ? fmt2(cRA) : "",
+      mvb_svo2:     isFinite(cRA) ? fmt2(cRA) : "", // 兼容舊鍵（若別處用到不會壞）
+      bsa_m2:   isFinite(bsa) ? fmt2(bsa) : "",
+      vo2_ml_min: isFinite(vo2) ? fmt2(vo2) : "",
+      co_fick:  isFinite(coF) ? fmt2(coF) : "",
+      pvr_wu_td: isFinite(pvrWU_TD) ? fmt2(pvrWU_TD) : "",
+      pvr_dynes_td: isFinite(pvrDynes_TD) ? fmt2(pvrDynes_TD) : "",
+      pvr_wu_fick: isFinite(pvrWU_F) ? fmt2(pvrWU_F) : "",
+      pvr_dynes_fick: isFinite(pvrDynes_F) ? fmt2(pvrDynes_F) : ""
+    });
+
+    // 右側 Summary 即時更新
+    const pre = document.querySelector("#auto-summary");
+    if(pre && window.CAGPCI.SUMMARY && window.CAGPCI.SUMMARY.buildSummary){
+      pre.textContent = window.CAGPCI.SUMMARY.buildSummary();
+    }
+  }
+
+  // 首次進來就算一次（把既有值轉成顯示）
+  recompute();
+}
+</script>
+  <script data-source="summary.updated.js">/* ---------- summary.js (past-tense, action-first, with pre-dilated findings) ---------- */
+(function(ns){
+  // CAG：若沒選任何 segment，也顯示 patent
+  function vesselLine(v){
+    if(["LCx","RCA"].includes(v.vessel) && v.hypoplasia === true) return `• ${v.vessel}：hypoplasia`;
+    const rows = Array.isArray(v.segments) ? v.segments : [];
+    const segParts = [];
+    let hasSpecific = false;
+
+    rows.forEach(row=>{
+      const seg = (row.segment || "").trim();
+      const st  = row.stenosis || "patent";
+      const note = typeof row.supplementText === "string" ? row.supplementText.trim() : "";
+      const flags = `${row.isr ? " ISR" : ""}${row.supplement === true ? (note ? `\n${note}` : "**") : ""}`;
+      if (seg){
+        segParts.push(`${seg} ${st}${flags}`);
+        hasSpecific = true;
+      }else if(st && st!=="patent"){
+        segParts.push(`${st}${flags}`);
+        hasSpecific = true;
+      }
+    });
+
+    if(!hasSpecific) segParts.push("patent");
+
+    let bifurTxt = "";
+    if(v.bifurcation?.enabled){
+      const b=v.bifurcation;
+      const siteTxt =
+        (v.vessel==="LM") ? "LM–LAD/LCx" :
+        (v.vessel==="RCA")? "RCA–PDA/PLA" :
+        (b.site || `${v.vessel} bifurcation`);
+      const med=`Medina ${b.medina_text}${b.is_true?" (true)":""}`;
+      bifurTxt = (segParts.length ? "；" : "") + `${siteTxt}, ${med}`;
+    }
+
+    return `• ${v.vessel}：${segParts.join("；")}${bifurTxt}`;
+  }
+
+  // 兩層式/自填 segment 的顯示
+  function formatTargetLabel(it){
+    const code = it?.target?.code || "";
+    const custom = (it?.target?.custom || "").trim();
+    if(code==="Other" && custom) return custom;
+    if(code) return code;
+    if(custom) return custom;
+    if(it?.target?.vessel) return it.target.vessel;
+    return "?";
+  }
+
+  
+  function supportText(it){
+    const id = (it?.support_mc_id || "").trim();
+    if(!id) return "";
+    try{
+      const eq = (ns.CALC && typeof ns.CALC.findEquipById==="function") ? ns.CALC.findEquipById(id) : null;
+      const snap = (eq && ns.CALC && typeof ns.CALC.snapshot==="function") ? ns.CALC.snapshot(eq) : null;
+      const nm = (snap?.name || eq?.name || "").trim();
+      if(!nm) return "";
+      return ` with support of ${nm}`;
+    }catch(e){
+      return "";
+    }
+  }
+
+function pastSentenceFor(action, it){
+    const snap = it.equipment_snapshot || {};
+    const name = snap.name || snap.class || "";
+    const size = snap.size ? ` ${snap.size}` : "";
+    const tgt  = formatTargetLabel(it);
+    const p    = it.params || {};
+
+    // 動作開頭、過去式、英文自然語序，最後加句點
+    if(action==="Engaged") return `Engaged ${name}${size} at ${tgt}.`;
+    if(action==="Wired")         return `Wired ${name} to ${tgt}${supportText(it)}.`;
+    if(action==="Re-wired")      return `Re-wired ${name} to ${tgt}${supportText(it)}.`;
+    if(action==="Advanced") return `Advanced ${name}${size}.`;
+
+    if(action==="Pre-dilated"){
+      const base = `Pre-dilated ${name}${size} to ${tgt} up to ${p.pressure_atm ?? "?"} atm for ${p.seconds ?? "?"} seconds`;
+      // 追加 finding 片語
+      if(it.finding === "undilated"){
+        return `${base}, revealing undilated lesion.`;
+      }else if(it.finding === "recoil"){
+        return `${base}, revealing balloon well expanded but the lesion recoiled.`;
+      } else if(it.finding === "dissection"){
+        return `${base}, with long dissection over 15 mm.`;
+      }
+      return `${base}.`;
+    }
+
+    if(action==="Post-dilated"){
+      return `Post-dilated ${name}${size} to ${tgt} up to ${p.pressure_atm ?? "?"} atm for ${p.seconds ?? "?"} seconds.`;
+    }
+
+    if(action==="Deployed"){
+      const secsDefault = (snap.class==="DCB")
+        ? ns.ENUMS.DEFAULTS.deploy.DCB_sec
+        : ns.ENUMS.DEFAULTS.deploy.DES_BMS_sec;
+      const secs = p.seconds ?? secsDefault;
+      // 若有提供 atm，就一起寫
+      if(p.pressure_atm){
+        return `Deployed ${name}${size} to ${tgt}, held at nominal pressure for ${secs} seconds at ${p.pressure_atm} atm.`;
+      }
+      return `Deployed ${name}${size} to ${tgt}, held at nominal pressure for ${secs} seconds.`;
+    }
+
+    // Free text 在其他流程處理
+    return "";
+  }
+
+  // 取得「這一步驟對於某 targetId」應該使用的 items（含回退）
+  function getItemsForTarget(step, tId){
+    const ti = step.targetItems || {};
+    const direct = ti[tId] || [];
+    if(direct.length) return direct;
+
+    if(step.ui_active_targetId && ti[step.ui_active_targetId]?.length){
+      return ti[step.ui_active_targetId];
+    }
+    for(const k in ti){
+      if(Array.isArray(ti[k]) && ti[k].length) return ti[k];
+    }
+    return [];
+  }
+
+  function stepLineForTarget(step, targetId){
+    const a = step.action;
+    if(a==="Free text"){
+      const t = (step.note||"").trim();
+      return t ? (t.endsWith(".") ? t : `${t}.`) : "";
+    }
+      // Checked FFR：直接回傳多行字串（不依賴器材 items）
+    if (a === "Checked FFR") {
+      const f = step.ffr || {};
+      const base = (f.base_pdpa ?? "0.98");   // 預設 0.98
+      const a200 = (f.adenosine_200 ?? "");
+      const a400 = (f.adenosine_400 ?? "");
+      const a800 = (f.adenosine_800 ?? "");
+      const drift = (f.no_drift ?? true);     // 預設顯示 "No pressure drift..."
+
+      const lines = [];
+      // 依你提供的格式（前後有「. 」開頭/行首空白）
+      lines.push(`Check FFR with premedication NTG 200mcg IC, Pd/Pa=${base}`);
+      lines.push(`adenosine 200 mcg IC: Pd/Pa=${a200}`);
+      lines.push(`adenosine 400 mcg IC: Pd/Pa=${a400}`);
+      lines.push(`adenosine 800 mcg IC: Pd/Pa=${a800}`);
+      if (drift) lines.push(`No pressure drift when pulling out`);
+
+      // 傳回多行；buildSummary 會逐行編號
+      return lines.join("\n");
+    }
+
+    const items = getItemsForTarget(step, targetId);
+    if(!items.length) return "";
+
+    // 同一步驟若有多個器材/列，逐句合併
+    return items.map(it=> pastSentenceFor(a, it)).join(" ");
+  }
+
+// ===== Auto-diagnosis (rule-based) =====
+(function(ns){
+  // 偏好設定（依你要求）
+  const SIG_CUTOFF = 50; // 顯著閾值 >=50%
+  const ORDER_VESSELS = ["LAD","LCx","RCA","LM"]; // PCI 片語輸出順序（主幹名）
+  const DATE_TZ = "Asia/Taipei"; // 用於語意標註；實際取 local time
+
+  function todayYYYYMMDD(){
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: DATE_TZ, year: "numeric", month: "2-digit", day: "2-digit"
+    }).formatToParts(new Date());
+    const value = type => parts.find(part => part.type === type).value;
+    const y = value("year"), m = value("month"), dd = value("day");
+    return `${y}/${m}/${dd}`; // YYYY/MM/DD
+  }
+
+  function normMainVessel(s){
+    if(!s) return "";
+    const t = String(s).toUpperCase();
+    if (t.includes("LM"))  return "LM";
+    if (t.includes("LAD")) return "LAD";                 // 含 mLAD / pLAD / dLAD
+    if (t.includes("LCX") || t.includes("OM")) return "LCx"; // OM 歸 LCx
+    if (t.includes("RCA") || t.includes("PDA") || t.includes("PLA")) return "RCA";
+    return "";
+  }
+
+  function extractPct(v){
+    if (v == null) return null;
+    if (typeof v === "number" && isFinite(v)) return v;
+
+    const s = String(v).trim().toLowerCase();
+    if (!s) return null;
+    if (s === "patent") return 0;
+
+    // ⬇️ 新增：把 CTO / total occlusion 視為 100%
+    if (/\bcto\b/.test(s) || /chronic total occlusion/.test(s) || /total occlusion/.test(s) || /\boccluded\b/.test(s)) {
+      return 100;
+    }
+
+    // （需要也可加 subtotal occlusion → 90~99%，這裡先不動）
+    const m = s.match(/(\d+(\.\d+)?)/);  // "60%", "60 %", "60% stenosis" 都會抓到 60
+    return m ? parseFloat(m[1]) : null;
+  }
+
+
+
+  // 掃 CAG：計算每個主幹的最大％、是否有任何非 0%、是否有顯著（>=50%）
+  function analyzeCAG(){
+    const A = ns.STATE?.angiography?.vessels || [];
+    const maxPct = { LM:0, LAD:0, LCx:0, RCA:0 };
+    let anyNonZero = false;
+
+    function visit(obj, inheritedMain){
+      if(!obj) return;
+      if(Array.isArray(obj)){ obj.forEach(o=>visit(o, inheritedMain)); return; }
+      if(typeof obj !== "object") return;
+
+      const guessMain = normMainVessel(obj.main || obj.vessel || obj.name || obj.label || obj.code || obj.segment) || inheritedMain;
+
+      // 嘗試抓數值欄位
+      const vals = [obj.percent, obj.stenosis, obj.pct]
+        .map(extractPct)
+        .filter(p => typeof p === "number" && !Number.isNaN(p));
+
+      vals.forEach(p=>{
+        if (p > 0) anyNonZero = true;
+        const mv = guessMain || normMainVessel(obj.code || obj.segment || obj.name);
+        if (mv && maxPct[mv] !== undefined && p > maxPct[mv]) maxPct[mv] = p;
+      });
+
+
+      // 繼續走訪子屬性
+      for(const k in obj){
+        if(k==="percent"||k==="stenosis"||k==="pct") continue;
+        visit(obj[k], guessMain);
+      }
+    }
+
+    const hypoplastic = A.filter(v => ["LCx","RCA"].includes(v.vessel) && v.hypoplasia === true);
+    A.filter(v => !hypoplastic.includes(v)).forEach(v => visit(v, normMainVessel(v.main || v.vessel || v.name || v.label)));
+
+    const sig = {
+      LM:  maxPct.LM  >= SIG_CUTOFF,
+      LAD: maxPct.LAD >= SIG_CUTOFF,
+      LCx: maxPct.LCx >= SIG_CUTOFF,
+      RCA: maxPct.RCA >= SIG_CUTOFF
+    };
+    const vdCount = (sig.LAD?1:0) + (sig.LCx?1:0) + (sig.RCA?1:0);
+
+    // 主語（病變）
+    let mainPhrase = "";
+    if(!anyNonZero){
+      mainPhrase = "Patent coronary arteries";               // 全部 0%
+    }else if(sig.LM){
+      mainPhrase = vdCount > 0 ? `CAD, LM + ${vdCount}-VD` : "CAD, LM disease";
+    }else{
+      if(vdCount === 0) mainPhrase = "No significant CAD";   // 非 patent、但無顯著
+      else mainPhrase = `CAD, ${vdCount}-VD`;
+    }
+
+    if(hypoplastic.length){
+      const phrase = hypoplastic.map(v=>`${v.vessel} hypoplasia`).join(", ");
+      mainPhrase = anyNonZero ? `${mainPhrase}, ${phrase}` : phrase;
+    }
+    return { mainPhrase, sig, vdCount, anyNonZero };
+  }
+
+  // 掃 PCI：彙總各主幹的 stent/ DC B / balloon
+// 掃 PCI：優先讀 stepsByTarget（與畫面一致），找不到才退回扁平特徵 steps
+function analyzePCI(){
+  const targets = ns.STATE?.pci?.targets || [];
+  const stepsByTarget = ns.STATE?.pci?.stepsByTarget || null;
+  const stepsFlat = ns.STATE?.pci?.steps || [];
+
+  const byId = Object.create(null);
+  targets.forEach(t => byId[t.id] = t);
+
+  const agg = {}; // mv -> {des:0,bms:0,dcb:0,balloon:false}
+  const ensure = (mv)=> (agg[mv] ||= {des:0,bms:0,dcb:0,balloon:false});
+
+  function itemClass(it){
+    return it?.equipment_snapshot?.class
+        || (ns.CALC && ns.CALC.findEquipById ? (ns.CALC.findEquipById(it.equipment_id)||{}).class : null)
+        || "";
+  }
+  function itemMainVessel(tid, it){
+    const t = byId[tid];
+    if (t && t.main_vessel) return t.main_vessel;
+    if (it?.target?.vessel) return it.target.vessel;
+    const code = it?.target?.code || it?.equipment_snapshot?.code || "";
+    return normMainVessel(code);
+  }
+  // 取出這個 step 對「某 targetId」的 items（含回退）
+  function itemsFor(step, tid){
+    const ti = step?.targetItems || {};
+    const direct = ti[tid] || [];
+    if (direct.length) return direct;
+    if (step.ui_active_targetId && ti[step.ui_active_targetId]?.length) return ti[step.ui_active_targetId];
+    for (const k in ti){ if (Array.isArray(ti[k]) && ti[k].length) return ti[k]; }
+    return [];
+  }
+  function accumulate(it, action, tid){
+    const mv = normMainVessel(itemMainVessel(tid, it));
+    if (!mv) return;
+    const entry = ensure(mv);
+    const cls = itemClass(it);
+
+    if (action === "Deployed"){
+      if (cls === "DES") entry.des += 1;
+      else if (cls === "BMS") entry.bms += 1;
+      else if (cls === "DCB") entry.dcb += 1;
+    } else if (action === "Pre-dilated" || action === "Post-dilated"){
+      entry.balloon = true; // 一般 balloon
+    }
+  }
+
+  if (stepsByTarget && typeof stepsByTarget === "object" && Object.keys(stepsByTarget).length){
+    Object.keys(stepsByTarget).forEach(tid=>{
+      const list = stepsByTarget[tid] || [];
+      list.forEach(st=>{
+        const its = itemsFor(st, tid);
+        its.forEach(it=> accumulate(it, st.action, tid));
+      });
+    });
+  } else {
+    // 退回舊結構：掃扁平 steps
+    (stepsFlat || []).forEach(st=>{
+      const ti = st.targetItems || {};
+      Object.keys(ti).forEach(tid=>{
+        (ti[tid] || []).forEach(it=> accumulate(it, st.action, tid));
+      });
+    });
+  }
+
+  let anyStentOrDCB = false;
+  let anyBalloon = false;
+  Object.keys(agg).forEach(mv=>{
+    const a = agg[mv];
+    if (a.des>0 || a.bms>0 || a.dcb>0) anyStentOrDCB = true;
+    if (a.balloon) anyBalloon = true;
+  });
+
+  return { agg, anyStentOrDCB, anyBalloon };
+}
+
+  // 把各血管片語組合成符合偏好的文字
+// 把每條血管各自判斷：有 stent/DCB 就只寫它們；只有一般 balloon 才寫 BA
+  function pciPhrase(){
+    const { agg } = analyzePCI();   // 來自先前修好的 analyzePCI()（已讀 stepsByTarget）
+    const parts = [];
+
+    // 若你已在上方定義 ORDER_VESSELS 就沿用；否則用固定順序：
+    const ORDER = (typeof ORDER_VESSELS !== "undefined" && ORDER_VESSELS) || ["LM","LAD","LCx","RCA"];
+
+    ORDER.forEach(mv=>{
+      const a = agg[mv]; if(!a) return;
+
+      // stent 組合（若同時有 DES 與 BMS 會一起列在括號內）
+      const stentBits = [];
+      if(a.des>0) stentBits.push(`DES *${a.des}`);
+      if(a.bms>0) stentBits.push(`BMS *${a.bms}`);
+
+      let clause = "";
+      if (stentBits.length>0 && a.dcb>0){
+        // 同血管同時有 stent 與 DCB：兩者都寫，且不寫一般 BA
+        clause = `stenting (${stentBits.join(", ")}) and BA (DCB *${a.dcb}) to ${mv}`;
+      } else if (stentBits.length>0){
+        clause = `stenting (${stentBits.join(", ")}) to ${mv}`;
+      } else if (a.dcb>0){
+        // 只有 DCB（沒有 stent）：寫 DCB 片語（沿用既有格式）
+        clause = `BA (DCB *${a.dcb}) to ${mv}`;
+      } else if (a.balloon){
+        // 沒有 stent/DCB，只有一般 balloon 時，才寫 BA
+        clause = `BA to ${mv}`;
+      }
+
+      if (clause) parts.push(clause);
+    });
+
+    if(parts.length===0) return "";
+    if(parts.length===1) return parts[0];
+    if(parts.length===2) return `${parts[0]} and ${parts[1]}`;
+    return `${parts.slice(0,-1).join(", ")} and ${parts[parts.length-1]}`;
+  }
+
+
+    // 取得所有 FFR 目標主幹（依序：LAD→LCx→RCA→LM）
+    function ffrVessels(){
+      const targets = ns.STATE?.pci?.targets || [];
+      const stepsByTarget = ns.STATE?.pci?.stepsByTarget || {};
+      const byId = Object.create(null);
+      targets.forEach(t => byId[t.id] = t);
+
+      // 收集集合
+      const set = new Set();
+      // 依主幹固定順序輸出
+      const ORDER = ["LAD","LCx","RCA","LM"];
+
+      Object.keys(stepsByTarget).forEach(tid=>{
+        const list = stepsByTarget[tid] || [];
+        const t = byId[tid];
+        list.forEach(st=>{
+          if(st.action === "Checked FFR"){
+            // 先用 target 主幹；沒有就從 step 內 target/vessel 或 code 推回
+            const mv = normMainVessel(t?.main_vessel || st?.target?.vessel || st?.target?.code || "");
+            if(mv) set.add(mv);
+          }
+        });
+      });
+
+      return ORDER.filter(mv => set.has(mv));
+    }
+
+    // 把 ["LAD","LCx","RCA"] 變成 "LAD, LCx and RCA"
+    function joinList(arr){
+      if(!arr || !arr.length) return "";
+      if(arr.length===1) return arr[0];
+      if(arr.length===2) return `${arr[0]} and ${arr[1]}`;
+      return `${arr.slice(0,-1).join(", ")} and ${arr[arr.length-1]}`;
+    }
+
+
+
+    // 產生整句診斷（主語 + 尾端片語 + 日期）
+    // 規則：
+    // 1) 若有任何可輸出的 PCI（stent / DCB / 全案僅一般 balloon 的 BA）→ "s/p PCI with ..."
+    // 2) 否則若有 FFR → "s/p diagnostic CAG and FFR to <vessels>"
+    // 3) 否則 → "s/p diagnostic CAG"
+    function computeAutoDiagnosis(){
+      const { mainPhrase } = analyzeCAG();
+      const pci = pciPhrase();        // 有就代表本案有可輸出的 PCI
+      const ffr = ffrVessels();       // 回傳主幹清單，如 ["LAD","LCx"]
+      const date = todayYYYYMMDD();
+
+      let tail = "";
+      if (pci) {
+        tail = `s/p PCI with ${pci}`;
+      } else if (ffr.length) {
+        tail = `s/p diagnostic CAG and FFR to ${joinList(ffr)}`;
+      } else {
+        tail = `s/p diagnostic CAG`;
+      }
+
+      const indication = String(ns.STATE.header?.indication || "").trim().toUpperCase();
+      const presentation = ["STEMI", "NSTEMI"].includes(indication) ? `, c/w ${indication}` : "";
+      return `${mainPhrase}${presentation}, ${tail} on ${date}`;
+    }
+
+
+  // 對外暴露
+  ns.SUMMARY = ns.SUMMARY || {};
+  ns.SUMMARY.computeAutoDiagnosis = computeAutoDiagnosis;
+  ns.SUMMARY.syncAutoDiagnosis = function(){
+    const T = ns.STATE.summary_tail;
+    const indication = String(ns.STATE.header?.indication || "").trim().toUpperCase();
+    const hasHypoplasia = (ns.STATE.angiography?.vessels || []).some(v=>["LCx","RCA"].includes(v.vessel) && v.hypoplasia === true);
+    if(T && (T._auto === true || (T._auto !== false && !T.diagnosis && (["STEMI", "NSTEMI"].includes(indication) || hasHypoplasia)))){
+      T.diagnosis = computeAutoDiagnosis();
+      T._auto = true;
+    }
+  };
+
+})(window.CAGPCI || (window.CAGPCI = {}));
+
+  function targetHeading(t, idx){
+    const label = (t.label || "").trim();
+    const mv    = (t.main_vessel || "").trim();
+    const seg   = (t.segment || "").trim();
+
+    const suffix = label
+      ? ` – ${label}`
+      : (mv || seg) ? ` – ${mv}${seg ? ` - ${seg}` : ""}` : "";
+
+    return `【Target ${idx}${suffix}】`;
+  }
+
+
+  function targetHeading(t, idx){
+  const label = (t.label || "").trim();
+  const mv    = (t.main_vessel || "").trim();
+  const seg   = (t.segment || "").trim();
+
+  const suffix = label
+    ? ` – ${label}`
+    : (mv || seg) ? ` – ${mv}${seg ? ` - ${seg}` : ""}` : "";
+
+  return `【Target ${idx}${suffix}】`;
+}
+
+  // 健保給付支架（勾選項目）
+  function nhiStentLines(){
+    const N = ns.STATE.nhi_stent || {};
+    const lines = [];
+
+    const threatCritAny = !!(N.i_crit1 || N.i_crit2 || N.i_crit3);
+
+    if (N.i_acute){
+      lines.push("(一) 於執行心導管氣球擴張術時(或術後二十四小時內)冠狀血管產生急性阻塞(ACUTE CLOSURE)。");
+    }
+    if (N.i_threatened || threatCritAny){
+      lines.push("(一) 於執行心導管氣球擴張術時(或術後二十四小時內)冠狀血管瀕臨急性阻塞狀況者(THREATENED CLOSURE)：");
+      if (N.i_crit1) lines.push("  - 1. 內膜剝離長度大於十五毫米以上");
+      if (N.i_crit2) lines.push("  - 2. 對比劑在血管外顯影，嚴重度在Type B(含)以上");
+      if (N.i_crit3) lines.push("  - 3. 冠狀動脈病灶血流等級在TIMI2(含)或以下者");
+    }
+
+    if (N.ii){
+      lines.push("(二) 原發性病灶(DE NOVO LESION)血管內徑≥2.5mm，1:1 氣球於建議壓力擴張後 residual stenosis >40% 或 FFR≤0.8 或 iFR/DFR/RFR≤0.89。");
+    }
+    if (N.iii){
+      lines.push("(三) 經皮冠狀動脈擴張術後再發狹窄>50%或 FFR≤0.8 或 iFR/DFR/RFR≤0.89。");
+    }
+    if (N.iv){
+      lines.push("(四) 冠狀動脈繞道手術(CABG)後，繞道血管狹窄≥70%。");
+    }
+
+    if (N.v_1){
+      lines.push("(五)-1 特異病灶：ostial 病灶及左主幹幹身病灶且血管內徑≥2.75mm，狹窄≥70%或狹窄50–70%且FFR≤0.8或iFR/DFR/RFR≤0.89。");
+    }
+    if (N.v_2){
+      lines.push("(五)-2 特異病灶：慢性完全阻塞(二個月(含)以上)。");
+    }
+    if (N.v_3){
+      lines.push("(五)-3 特異病灶：AMI 12小時(含)以內。");
+    }
+    if (N.v_4){
+      lines.push("(五)-4 特異病灶：經繞道手術後，繞道血管完全阻塞時，原冠狀動脈之介入性治療。");
+    }
+
+    if (N.vi){
+      lines.push("(六) 心臟移植術後之 DE NOVO LESION：血管內徑≥2.5mm，1:1 氣球於建議壓力擴張後 residual stenosis >30% 或 FFR≤0.8 或 iFR/DFR/RFR≤0.89。");
+    }
+
+    return lines;
+  }
+
+
+
+
+  function hemodynamicLines(){
+    return (ns.STATE.hemodynamics || []).flatMap(row => {
+      const map = ns.CALC.map_mmHg(row.systolic, row.diastolic);
+      if(!["LRA", "RRA", "LFA", "RFA", "Ao"].includes(row.site) || !Number.isFinite(map)) return [];
+      return [`• ${row.site}: ${Math.round(Number(row.systolic))}/${Math.round(Number(row.diastolic))}(${Math.round(map)})${row.finalBP === true ? " final BP" : ""}`];
+    });
+  }
+
+  function rhcLines(){
+    const R = ns.STATE.rhc || {};
+    const C = ns.CALC;
+    const n = C.numberOrNaN;
+    const f2 = x => x.toFixed(2);
+    const lines = [];
+    const measurement = (key, label, unit = "mmHg") => {
+      const value = n(R[key]);
+      if(Number.isFinite(value) && (unit !== "%" || (value >= 0 && value <= 100))){
+        lines.push(`• ${label}: ${value} ${unit}`);
+      }
+    };
+    measurement("pcwp", "PCWP");
+    ["mpa", "lpa", "rpa"].forEach(site => {
+      const parts = [["sys", "SBP"], ["dia", "DBP"], ["mean", "mean"]]
+        .filter(([key]) => Number.isFinite(n(R[`${site}_${key}`])))
+        .map(([key, label]) => `${label} ${n(R[`${site}_${key}`])}`);
+      if(parts.length) lines.push(`• ${site.toUpperCase()}: ${parts.join(", ")} mmHg`);
+    });
+    measurement("mpa_svo2", "MPA SvO₂", "%");
+    measurement("rv_edp", "RV EDP");
+    measurement("rv_svo2", "RV SvO₂", "%");
+    measurement("ra_mean", "RA mean");
+    [["u", "upper"], ["m", "middle"], ["l", "lower"]].forEach(([key, label]) => measurement(`ra_svo2_${key}`, `RA SvO₂ (${label})`, "%"));
+    ["svc", "ivc"].forEach(site => {
+      measurement(`${site}_mean`, `${site.toUpperCase()} mean`);
+      measurement(`${site}_svo2`, `${site.toUpperCase()} SvO₂`, "%");
+    });
+    const coTD = n(R.co_td);
+    if(coTD > 0) lines.push(`• CO (thermo): ${f2(coTD)} L/min`);
+    const performed = (ns.STATE.header?.procedures || []).includes("RHC");
+    // Ignore derived/cached values and demographics when deciding whether RHC exists.
+    if(!lines.length && !performed) return [];
+    if(!lines.length) return ["RHC：", "(no measurements recorded)"];
+
+    const bsa = C.bsa_m2(R.height_cm, R.weight_kg);
+    const vo2 = C.vo2_ml_min(R.age, bsa);
+    const cRA = C.mvb_svo2_pct(R.svc_svo2, R.ivc_svo2);
+    const coF = C.co_fick(vo2, R.sao2, R.mpa_svo2, R.hb);
+    const derived = [
+      [bsa, "BSA", "m²"], [vo2, "Estimated VO₂", "mL/min"],
+      [cRA, "Calculated RA SvO₂", "%"], [coF, "CO (Fick)", "L/min"]
+    ];
+    derived.forEach(([value, label, unit]) => {
+      if(Number.isFinite(value)) lines.push(`• ${label}: ${f2(value)} ${unit}`);
+    });
+    [[coTD, "thermo"], [coF, "Fick"]].forEach(([co, label]) => {
+      const pvr = C.pvr_wu(R.mpa_mean, R.pcwp, co);
+      if(Number.isFinite(pvr)) lines.push(`• PVR (${label}): ${f2(pvr)} WU / ${f2(C.pvr_dynes(pvr))} dynes·s·cm⁻⁵`);
+    });
+    return ["RHC：", ...lines];
+  }
+
+  function buildStructuredPlan(value){
+    const o = ns.normalizePlanOptions(value);
+    const lines = [];
+    let anti = "";
+    if(o.antiplatelet === "stop") anti = "stop";
+    if(o.antiplatelet === "sapt" && o.aspirinDose) anti = `SAPT with aspirin ${o.aspirinDose} mg QD`;
+    if(o.antiplatelet === "dapt"){
+      const regimens = {
+        coplavix:"Coplavix QD",
+        prasugrel:"aspirin 100 mg + prasugrel 3.75 mg QD",
+        ticagrelor:"aspirin 100 mg QD + ticagrelor 90 mg BID"
+      };
+      if(regimens[o.dapt]) anti = `DAPT with ${regimens[o.dapt]}`;
+    }
+    if(anti) lines.push(`1. Anti-platelet: ${anti}`);
+    let statin = "";
+    if(o.statin === "keep") statin = "Keep current statin";
+    if(o.statin === "add"){
+      const drugs = { livalo2:"Livalo 2 mg", pitator2:"Pitator 2 mg", pitavastatin4:"Pitavastatin 4 mg", tonvasca:"Tonvasca", other:o.statinOther.trim() };
+      if(drugs[o.statinDrug]) statin = `Add ${drugs[o.statinDrug]}`;
+    }
+    if(statin){
+      if(o.ldlGoal) statin += ` with goal LDL level ${o.ldlGoal} mg/dL`;
+      lines.push(`2. ${statin}`);
+    }
+    const access = [];
+    if(o.removeLra) access.push("Remove LRA patch tomorrow morning");
+    if(o.removeFemoral && o.femoralTime && o.bedRest) access.push(`Remove femoral sheath at ${o.femoralTime}; bed-rest ${o.bedRest} hr`);
+    if(access.length) lines.push(`3. ${access.join("; ")}`);
+    const follow = [];
+    if(o.followOpd) follow.push("OPD follow-up next week");
+    if(o.followTroponin) follow.push("Follow troponin T level until passing peak");
+    if(follow.length) lines.push(`4. ${follow.join("; ")}`);
+    return lines.join("\n");
+  }
+
+  function syncStructuredPlan(){
+    const T = ns.STATE.summary_tail || (ns.STATE.summary_tail = {complications:"nil", diagnosis:"", plan:""});
+    if(typeof T.plan !== "string") T.plan = "";
+    T.planOptions = ns.normalizePlanOptions(T.planOptions);
+    if(T.planMode !== "auto" && T.planMode !== "manual") T.planMode = T.plan ? "manual" : "auto";
+    if(T.planMode === "auto") T.plan = buildStructuredPlan(T.planOptions);
+    return T.plan;
+  }
+
+  function buildSummary(){
+    
+    const out=[];
+
+    // 診斷由按鈕觸發
+    const T = ns.STATE.summary_tail || (ns.STATE.summary_tail = {
+      complications:"nil", diagnosis:"", plan:"", _auto:false
+    });
+    ns.SUMMARY.syncAutoDiagnosis();
+    ns.SUMMARY.syncStructuredPlan();
+
+
+
+
+// --- 在 buildSummary() 的「Header」那段，替換 headerParts 組裝 ---
+const H = window.CAGPCI.STATE.header || {};
+const headerParts = [];
+
+// Procedures
+if (Array.isArray(H.procedures) && H.procedures.length){
+  headerParts.push(`Procedures: ${H.procedures.join(", ")}`);
+}
+
+// Indication
+if (H.indication) headerParts.push(`Indication: ${H.indication}`);
+
+// 固定麻醉文案
+headerParts.push(`Anesthesia: 2% xylocaine, local.`);
+
+// Access & Sheath（新版：access_map）
+if (H.access_map && Object.keys(H.access_map).length){
+  const acc = Object.entries(H.access_map)
+    .map(([site, sheath])=> sheath ? `${site} (${sheath})` : site)
+    .join("; ");
+  headerParts.push(`Access: ${acc}`);
+}else{
+  // 兼容舊欄位（有需要才保留）
+  if (H.access_site)  headerParts.push(`Access: ${H.access_site}`);
+  if (H.sheath_text)  headerParts.push(`Sheath: ${H.sheath_text}`);
+}
+
+// Diagnostic catheters（若未填，預設 JL 4, JR 4）
+const diag = (Array.isArray(H.diag_caths) && H.diag_caths.length) ? H.diag_caths : ["JL 4","JR 4"];
+headerParts.push(`Diagnostic catheters: ${diag.join(", ")}`);
+
+// Medications（新版：name + dose）
+if (H.medications_dosed && Object.keys(H.medications_dosed).length){
+  const meds = Object.entries(H.medications_dosed)
+    .filter(([,dose])=> (dose||"").trim().length>0)
+    .map(([name,dose])=> `${name} ${dose}`);
+  if (meds.length) headerParts.push(`Medications: ${meds.join(", ")}`);
+}
+
+// Contrast / Fluoro / Dose
+if (H.contrast_ml) headerParts.push(`Contrast: ${H.contrast_ml} ml`);
+if (H.fluoro_min)  headerParts.push(`Fluoro time: ${H.fluoro_min} min`);
+if (H.dose_mGy)    headerParts.push(`Dose: ${H.dose_mGy} mGy`);
+
+// 輸出
+if (headerParts.length){
+  out.push(headerParts.join("\n"));
+  out.push(""); // 空行
+}
+
+
+    const hemodynamics = hemodynamicLines();
+    if(hemodynamics.length) out.push("Hemodynamics：", ...hemodynamics, "");
+
+    // CAG
+    out.push("CAG：");
+    ns.STATE.angiography.vessels.forEach(v=>{
+      const line=vesselLine(v);
+      if(line) out.push(line);
+    });
+
+    // PCI（以 target 為分頁）
+    const targets = ns.STATE.pci.targets || [];
+    const stepsByTarget = ns.STATE.pci.stepsByTarget || {};
+    const pciLines = [];
+
+    targets.forEach((t, idx)=>{
+      const steps = stepsByTarget[t.id] || [];
+      const targetLines = [];
+      steps.forEach(st=>{
+        let line = stepLineForTarget(st, t.id);
+        if(st.supplement === true){
+          const note = typeof st.supplementText === "string" ? st.supplementText.trim() : "";
+          if(note) line = line ? `${line}\n${note}` : note;
+          else if(line) line += "**";
+        }
+        if(line){
+          const lines = line.split("\n");
+          targetLines.push(`. ${lines[0]}`);
+          lines.slice(1).forEach(subline => targetLines.push(`  ${subline}`));
+        }
+      });
+      if(targetLines.length) pciLines.push(`\n${targetHeading(t, idx+1)}`, ...targetLines);
+    });
+    if(pciLines.length) out.push("", "PCI：", ...pciLines);
+
+
+
+    // Inventory
+    if (Array.isArray(ns.STATE.equipment) && ns.STATE.equipment.length){
+      out.push("");
+      out.push("Inventory：");
+
+      const clsMap = {};
+      ns.STATE.equipment.forEach(eq=>{
+        const key = eq.class || "Other";
+        (clsMap[key] = clsMap[key] || []).push(
+          `${eq.name}${eq.size ? ` ${eq.size}` : ""}`.trim()
+        );
+      });
+
+      Object.keys(clsMap)
+        .sort() // 依類別字母排序；要自訂順序可換成你自己的排序規則
+        .forEach(cls=>{
+          out.push(`- ${cls}: ${clsMap[cls].join(", ")}`);
+        });
+    }
+       
+
+        const rhc = rhcLines();
+        if(rhc.length) out.push("", ...rhc);
+
+        out.push(""); // 空行與前文分隔
+        out.push(`Complications: ${(T.complications ?? "nil") || "nil"}`);
+        if (T.diagnosis) out.push(`Post-catheterization diagnosis: ${T.diagnosis}`);
+        if (T.plan)      out.push(`Plan: ${T.plan}`);
+
+      // 健保給付支架（勾選）
+      const _nhi = nhiStentLines();
+      if (_nhi && _nhi.length){
+        out.push("");
+        out.push("健保給付支架（勾選）：");
+        _nhi.forEach(line => out.push(line));
+      }
+
+      out.push(""); // 空行
+      out.push("Abbreviations: CAD = coronary artery disease; PCI = percutaneous coronary intervention; BA = balloon angioplasty; DES = drug-eluting stent; BMS = bare-metal stent; FFR = fractional flow reserve; LM = left main; LAD = left anterior descending; LCx = left circumflex; RCA = right coronary artery.");
+
+    return out.join("\n");
+  }
+
+
+  
+  ns.SUMMARY = ns.SUMMARY || {};
+  ns.SUMMARY.buildStructuredPlan = buildStructuredPlan;
+  ns.SUMMARY.syncStructuredPlan = syncStructuredPlan;
+  ns.SUMMARY.buildSummary = buildSummary;
+
+})(window.CAGPCI || (window.CAGPCI = {}));
+</script>
+  <script data-source="app.js">/* ---------- app.js (rewritten) ----------
+ * 目標：
+ * - 每個 target 擁有自己獨立的 steps（stepsByTarget）
+ * - ns.STATE.pci.steps 會「指向目前 target 的 steps 陣列」（alias），
+ *   因此既相容現有 UI.js 的渲染/按鈕，也達成「每個 target 的步驟各自重新開始」。
+ * - 切換 target（寫入 ui_active_targetId）時，自動切換 alias，必要時建立首個 step。
+ */
+(function(ns){
+  const $ = (s, r=document)=>r.querySelector(s);
+
+  function ensureInitialVessels(){
+    if(!Array.isArray(ns.STATE.angiography?.vessels)){
+      ns.STATE.angiography = ns.STATE.angiography || {};
+      ns.STATE.angiography.vessels = [];
+    }
+    if(ns.STATE.angiography.vessels.length===0){
+      ns.STATE.angiography.vessels.push(
+        ns.newVessel("LM"), ns.newVessel("LAD"), ns.newVessel("LCx"), ns.newVessel("RCA")
+      );
+    }
+  }
+
+  function ensureInitialTargets(){
+    const pci = ns.STATE.pci || (ns.STATE.pci = {});
+    pci.targets = Array.isArray(pci.targets) ? pci.targets : [];
+    if(pci.targets.length===0){
+      pci.targets = [ ns.newTarget("target 1") ];
+    }
+    // 內部使用的實際儲存欄位
+    const requested = pci.ui_active_targetId || pci._ui_active_targetId;
+    pci._ui_active_targetId = pci.targets.some(t => t.id === requested) ? requested : pci.targets[0].id;
+  }
+
+  function migrateStepsToPerTarget(){
+    const pci = ns.STATE.pci;
+    // 建立 stepsByTarget：{ [targetId]: Step[] }
+    const hasPerTarget = pci.stepsByTarget && typeof pci.stepsByTarget === "object" &&
+      Object.keys(pci.stepsByTarget).length > 0;
+    if(!hasPerTarget) pci.stepsByTarget = {};
+
+    // 先確保每個 target 都有一個陣列
+    pci.targets.forEach(t=>{ if(!Array.isArray(pci.stepsByTarget[t.id])) pci.stepsByTarget[t.id] = []; });
+
+    // 將舊資料遷移（若既有全域 steps）
+    const oldSteps = Array.isArray(pci.steps) ? pci.steps : [];
+    if(!hasPerTarget && oldSteps.length){
+      oldSteps.forEach(st=>{
+        if(!st) return;
+        const itemTargets = pci.targets.filter(t => st.targetItems?.[t.id]?.length).map(t => t.id);
+        const fallback = pci.targets.some(t => t.id === st.ui_active_targetId)
+          ? st.ui_active_targetId : pci._ui_active_targetId;
+        (itemTargets.length ? itemTargets : [fallback]).forEach(tid => {
+          const copy = JSON.parse(JSON.stringify(st));
+          copy.ui_active_targetId = tid;
+          copy.targetItems = { [tid]: copy.targetItems?.[tid] || [] };
+          pci.stepsByTarget[tid].push(copy);
+        });
+      });
+    }
+
+    // 沒有任何步驟時，為當前 target 建立第 1 步
+    const activeArr = pci.stepsByTarget[pci._ui_active_targetId];
+    if(activeArr.length===0){
+      const s = ns.newStep();
+      s.ui_active_targetId = pci._ui_active_targetId;
+      activeArr.push(s);
+    }
+
+    // 讓 pci.steps 指向「目前 target 的陣列」（相容 UI.js）
+    pci.steps = pci.stepsByTarget[pci._ui_active_targetId];
+  }
+
+  // 代理 setter：當外部（UI.js）寫入 ui_active_targetId 時，同步切換 steps 指向
+  function attachActiveTargetProxy(){
+    const pci = ns.STATE.pci;
+    Object.defineProperty(pci, "ui_active_targetId", {
+      configurable: true,
+      enumerable: true,
+      get(){ return pci._ui_active_targetId; },
+      set(v){
+        if(!v) return;
+        // 若是新 target（例如剛新增），先準備容器
+        if(!pci.stepsByTarget[v]) pci.stepsByTarget[v] = [];
+        // 切換別名
+        pci._ui_active_targetId = v;
+        pci.steps = pci.stepsByTarget[v];
+        // 確保至少有一個 step
+        if(pci.steps.length===0){
+          const s = ns.newStep();
+          s.ui_active_targetId = v;
+          pci.steps.push(s);
+        }
+      }
+    });
+  }
+
+  function hookToolbar(){
+    $("#btn-save")?.addEventListener("click", ns.STORE.save);
+    $("#btn-load")?.addEventListener("click", ns.STORE.load);
+    $("#btn-export")?.addEventListener("click", ns.STORE.exportJSON);
+    $("#file-import")?.addEventListener("change", (e)=>{
+      const f = e.target.files?.[0];
+      if(f) ns.STORE.importJSON(f);
+      e.target.value="";
+    });
+    $("#btn-print")?.addEventListener("click", ()=> window.print());
+    $("#btn-gen-summary")?.addEventListener("click", ()=>{
+      const txt = ns.SUMMARY.buildSummary();
+      ns.STATE.summary.text = txt;
+      const ta  = $("#summary-text");
+      const pre = $("#auto-summary");
+      if(ta)  ta.value = txt;
+      if(pre) pre.textContent = txt;
+    });
+    $("#summary-text")?.addEventListener("input", e => { ns.STATE.summary.text = e.target.value; });
+  }
+
+  function hookTabs(){
+    document.querySelectorAll(".tab").forEach(tab=>{
+      tab.addEventListener("click", ()=>{
+        document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
+        tab.classList.add("active");
+        document.querySelector(`#panel-${tab.dataset.tab}`)?.classList.add("active");
+      });
+    });
+  }
+
+  function prepareState(){
+    ensureInitialVessels();
+    ensureInitialTargets();
+    migrateStepsToPerTarget();
+    attachActiveTargetProxy();
+  }
+
+  ns.prepareState = prepareState;
+
+  function init(){
+    prepareState();
+    hookTabs();
+    hookToolbar();
+    ns.UI.renderAll();
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})(window.CAGPCI);
+</script>
+</body>
+</html>
