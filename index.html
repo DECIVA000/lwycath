@@ -92,6 +92,9 @@ input:focus, select:focus, textarea:focus{ box-shadow:0 0 0 3px var(--focus); }
   cursor:default; display:inline-flex; gap:6px; align-items:center;
 }
 .chip .x{ cursor:pointer; opacity:.7; }
+#hdr-meds-wrap .chip > span{ flex-shrink:0; }
+#hdr-meds-wrap .hint{ display:block; }
+#hdr-meds-wrap input[data-hdr^="dose|"]{ min-width:0; }
 .badge{
   padding:2px 8px; border-radius:999px; border:1px solid var(--border); background:var(--chip);
   font-size:12px; color:var(--muted);
@@ -571,9 +574,12 @@ window.CAGPCI = window.CAGPCI || {};
     "LCx": ["ostial","proximal","OM1","distal","OM2"],
     "RCA": ["ostial","proximal","middle","distal","PDA","PLA","diffused p-mRCA","diffused m-dRCA","long diffused"]
   };
-  const STENOSIS_BASE = ["patent"];
-  const STENOSIS_FULL = ["patent","20%","40%","50%","60%","70%","80%","90%","99%","total occlusion","CTO"];
+  const STENOSIS_BASE = ["patent","patent stent"];
+  const STENOSIS_FULL = [...STENOSIS_BASE,"20%","40%","50%","60%","70%","80%","90%","99%","total occlusion","CTO"];
   const BIFURCATION_SITES = { "LAD": ["LAD–D1","LAD–D2"], "LCx": ["LCx–OM1","LCx–OM2"] };
+
+  // 草稿沿用原藥名作為鍵，濃度只顯示在表單與報告。
+  const MEDS = { "Heparin":"", "Adenosine":"", "Tirofiban (Aggrastat)":"(50 mcg/ml)" };
 
   // 器材類別（含 MC/AC；不含 StentBalloon）
   const EQUIP_CLASSES = ["GW","BC","DES","BMS","DCB","MC","AC"];
@@ -747,7 +753,7 @@ const WIRE_TARGET_VESSELS = ["LAD","D1","D2","LCx","OM1","OM2","dRCA","PDA","PLA
 
   ns.ENUMS = {
     VESSELS, VESSEL_SEGMENTS, STENOSIS_BASE, STENOSIS_FULL,
-    BIFURCATION_SITES, EQUIP_CLASSES,
+    BIFURCATION_SITES, MEDS, EQUIP_CLASSES,
     ACTIONS, ACTION_EQUIP_CLASSES, DEFAULTS,
     WIRE_TARGET_VESSELS,
   };
@@ -1536,7 +1542,6 @@ function renderCAGHeader(){
   ];
   const ACCESS_SITES = ["Left radial","Right radial","Left femoral","Right femoral"];
   const SHEATH_OPTS  = ["6 Fr","7-in-6 Fr","7 Fr","8 Fr"];
-  const MEDS = ["Heparin","Adenosine","Tirofiban (Aggrastat)"];
 
   // UI：Procedures 勾選 + Indication 下拉；Anesthesia/Diagnostic catheters 不在 header 顯示
   root.innerHTML = `
@@ -1584,13 +1589,14 @@ function renderCAGHeader(){
       <div class="field" style="flex:1">
         <label>Medications (check to enable dose; dose required)</label>
         <div class="chips" id="hdr-meds-wrap">
-          ${MEDS.map(name=>{
+          ${Object.entries(ns.ENUMS.MEDS).map(([name, note])=>{
             const on = (name in H.medications_dosed);
             const dose = H.medications_dosed[name] || "";
             return `
               <label class="chip" style="gap:8px">
-                <input type="checkbox" data-hdr="med|${name}" ${on?'checked':''}/> ${name}
-                <input data-hdr="dose|${name}" placeholder="dose" value="${dose}" ${on?'':'disabled'} />
+                <input type="checkbox" data-hdr="med|${name}" ${on?'checked':''}/>
+                <span>${name}${note ? `<span class="hint">${note}</span>` : ""}</span>
+                <input data-hdr="dose|${name}" placeholder="dose" value="${escapeEditorText(dose)}" ${on?'':'disabled'} />
               </label>`;
           }).join("")}
         </div>
@@ -2162,7 +2168,7 @@ function bindCAGHeaderCollapse(){
           ${actionButtonsHTML(step, idx)}
         </div>
         <div class="row-actions">
-         <label class="flag-check"><input type="checkbox" data-step="${idx}|supplement" ${step.supplement?'checked':''}/> 補充 **</label>
+         <label class="flag-check"><input type="checkbox" data-step="${idx}|supplement" ${step.supplement?'checked':''}/> 補充</label>
          <button class="icon-btn primary" data-step="${idx}|next">Next step</button>
          <button class="icon-btn" data-step="${idx}|nextTarget">Next target</button>
          <button class="icon-btn success" data-step="${idx}|final">Final</button>
@@ -2172,7 +2178,7 @@ function bindCAGHeaderCollapse(){
       </div>
       <div class="card-body">
         <div class="supplement-editor" data-step-editor ${step.supplement===true?'':'hidden'}>
-          <label>補充內容<textarea rows="3" data-step="${idx}|supplementText" placeholder="輸入補充內容，可換行">${escapeEditorText(step.supplementText)}</textarea></label>
+          <label>補充內容<textarea rows="3" data-step="${idx}|supplementText" placeholder="自動接在逗號後，按 Enter 可換行"></textarea></label>
         </div>
         <div class="target-tabs">
           ${ns.STATE.pci.targets.map((t,i)=>`<button class="tgt-tab ${t.id===activeTgtId?'active':''}" data-step="${idx}|tgt|sel|${t.id}">${targetTabText(t, i+1)}</button>`).join("")}
@@ -2223,10 +2229,13 @@ card.querySelectorAll("[data-step]").forEach(btn=>{
     btn.onchange = ()=>{
       step.supplement = btn.checked;
       const editor = card.querySelector('[data-step-editor]');
-      if(editor) editor.hidden = !step.supplement;
+      editor.hidden = !step.supplement;
+      if(step.supplement) editor.querySelector("textarea").focus();
       renderAutoSummary();
     };
   }else if(which === "supplementText"){
+    // 直接設定 value，避免 HTML 解析 textarea 時略過開頭的換行。
+    btn.value = step.supplementText;
     btn.oninput = ()=>{ step.supplementText = btn.value; renderAutoSummary(); };
   }else if(which === "next"){
     btn.onclick = ()=>{
@@ -2929,6 +2938,15 @@ function pastSentenceFor(action, it){
     return items.map(it=> pastSentenceFor(a, it)).join(" ");
   }
 
+  function appendStepSupplement(line, text){
+    const raw = typeof text === "string" ? text.replace(/\r\n?/g, "\n") : "";
+    if(!line) return raw.trim();
+    const note = raw.replace(/^[ \t,，]+/, "").replace(/[ \t]+$/, "");
+    if(note.startsWith("\n")) return line + note;
+    const end = note && line.endsWith(".") && !/[\n.,!?:;。，！？：；]$/.test(note) ? "." : "";
+    return `${line.replace(/[.,，。]+$/, "")}, ${note}${end}`;
+  }
+
 // ===== Auto-diagnosis (rule-based) =====
 (function(ns){
   // 偏好設定（依你要求）
@@ -2975,10 +2993,10 @@ function pastSentenceFor(action, it){
 
 
 
-  // 掃 CAG：計算每個主幹的最大％、是否有任何非 0%、是否有顯著（>=50%）
+  // 同一主幹的顯著狹窄與曾置放支架只計一次，支架不改變實際狹窄程度或 Medina。
   function analyzeCAG(){
     const A = ns.STATE?.angiography?.vessels || [];
-    const maxPct = { LM:0, LAD:0, LCx:0, RCA:0 };
+    const involved = new Set();
     let anyNonZero = false;
 
     function visit(obj, inheritedMain){
@@ -2987,6 +3005,8 @@ function pastSentenceFor(action, it){
       if(typeof obj !== "object") return;
 
       const guessMain = normMainVessel(obj.main || obj.vessel || obj.name || obj.label || obj.code || obj.segment) || inheritedMain;
+      const mv = guessMain || normMainVessel(obj.code || obj.segment || obj.name);
+      if(mv && (obj.stenosis === "patent stent" || obj.isr === true)) involved.add(mv);
 
       // 嘗試抓數值欄位
       const vals = [obj.percent, obj.stenosis, obj.pct]
@@ -2995,8 +3015,7 @@ function pastSentenceFor(action, it){
 
       vals.forEach(p=>{
         if (p > 0) anyNonZero = true;
-        const mv = guessMain || normMainVessel(obj.code || obj.segment || obj.name);
-        if (mv && maxPct[mv] !== undefined && p > maxPct[mv]) maxPct[mv] = p;
+        if (mv && p >= SIG_CUTOFF) involved.add(mv);
       });
 
 
@@ -3010,19 +3029,14 @@ function pastSentenceFor(action, it){
     const hypoplastic = A.filter(v => ["LCx","RCA"].includes(v.vessel) && v.hypoplasia === true);
     A.filter(v => !hypoplastic.includes(v)).forEach(v => visit(v, normMainVessel(v.main || v.vessel || v.name || v.label)));
 
-    const sig = {
-      LM:  maxPct.LM  >= SIG_CUTOFF,
-      LAD: maxPct.LAD >= SIG_CUTOFF,
-      LCx: maxPct.LCx >= SIG_CUTOFF,
-      RCA: maxPct.RCA >= SIG_CUTOFF
-    };
-    const vdCount = (sig.LAD?1:0) + (sig.LCx?1:0) + (sig.RCA?1:0);
+    const vdCount = ["LAD","LCx","RCA"].filter(mv => involved.has(mv)).length;
+    const hasFindings = anyNonZero || involved.size > 0;
 
     // 主語（病變）
     let mainPhrase = "";
-    if(!anyNonZero){
-      mainPhrase = "Patent coronary arteries";               // 全部 0%
-    }else if(sig.LM){
+    if(!hasFindings){
+      mainPhrase = "Patent coronary arteries";
+    }else if(involved.has("LM")){
       mainPhrase = vdCount > 0 ? `CAD, LM + ${vdCount}-VD` : "CAD, LM disease";
     }else{
       if(vdCount === 0) mainPhrase = "No significant CAD";   // 非 patent、但無顯著
@@ -3031,9 +3045,9 @@ function pastSentenceFor(action, it){
 
     if(hypoplastic.length){
       const phrase = hypoplastic.map(v=>`${v.vessel} hypoplasia`).join(", ");
-      mainPhrase = anyNonZero ? `${mainPhrase}, ${phrase}` : phrase;
+      mainPhrase = hasFindings ? `${mainPhrase}, ${phrase}` : phrase;
     }
-    return { mainPhrase, sig, vdCount, anyNonZero };
+    return { mainPhrase, vdCount };
   }
 
   // 掃 PCI：彙總各主幹的 stent/ DC B / balloon
@@ -3463,7 +3477,7 @@ headerParts.push(`Diagnostic catheters: ${diag.join(", ")}`);
 if (H.medications_dosed && Object.keys(H.medications_dosed).length){
   const meds = Object.entries(H.medications_dosed)
     .filter(([,dose])=> (dose||"").trim().length>0)
-    .map(([name,dose])=> `${name} ${dose}`);
+    .map(([name,dose])=> [name, ns.ENUMS.MEDS[name], dose].filter(Boolean).join(" "));
   if (meds.length) headerParts.push(`Medications: ${meds.join(", ")}`);
 }
 
@@ -3499,11 +3513,7 @@ if (headerParts.length){
       const targetLines = [];
       steps.forEach(st=>{
         let line = stepLineForTarget(st, t.id);
-        if(st.supplement === true){
-          const note = typeof st.supplementText === "string" ? st.supplementText.trim() : "";
-          if(note) line = line ? `${line}\n${note}` : note;
-          else if(line) line += "**";
-        }
+        if(st.supplement === true) line = appendStepSupplement(line, st.supplementText);
         if(line){
           const lines = line.split("\n");
           targetLines.push(`. ${lines[0]}`);
@@ -3542,8 +3552,8 @@ if (headerParts.length){
 
         out.push(""); // 空行與前文分隔
         out.push(`Complications: ${(T.complications ?? "nil") || "nil"}`);
-        if (T.diagnosis) out.push(`Post-catheterization diagnosis: ${T.diagnosis}`);
-        if (T.plan)      out.push(`Plan: ${T.plan}`);
+        if (T.diagnosis) out.push("", `Post-catheterization diagnosis: ${T.diagnosis}`);
+        if (T.plan)      out.push("", `Plan: ${T.plan}`);
 
       // 健保給付支架（勾選）
       const _nhi = nhiStentLines();
