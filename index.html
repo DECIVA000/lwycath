@@ -3553,7 +3553,8 @@ if (headerParts.length){
         out.push(""); // 空行與前文分隔
         out.push(`Complications: ${(T.complications ?? "nil") || "nil"}`);
         if (T.diagnosis) out.push("", `Post-catheterization diagnosis: ${T.diagnosis}`);
-        if (T.plan)      out.push("", `Plan: ${T.plan}`);
+        const plan = T.plan.trimStart();
+        if (plan) out.push("", "Plan:", plan);
 
       // 健保給付支架（勾選）
       const _nhi = nhiStentLines();
