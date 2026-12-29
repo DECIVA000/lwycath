@@ -113,3 +113,101 @@ test('vessel findings combine with lesions and survive a JSON round trip', () =>
   STORE.restore(JSON.parse(JSON.stringify(STATE)));
   assert.match(SUMMARY.buildSummary(), /• LM: Diffuse ectasia; Calcification; ostial 70% ISR\n• LAD: patent/);
 });
+
+const tdPressures = {
+  mpa_sys: 39, mpa_dia: 18, lpa_mean: 23, pcwp: 12, co_td: 5
+};
+
+test('TD PVR uses measured MPA mean 22 even if the 39/18 estimate was confirmed', () => {
+  const {STATE, CALC, SUMMARY} = reportTool();
+  STATE.rhc = {...tdPressures, mpa_mean: 22, mpa_confirmed_pair: '39/18'};
+  assert.equal(CALC.rhcValues(STATE.rhc).td.wu, 2);
+  const report = SUMMARY.buildSummary();
+  assert.match(report, /^• MPA: 39\/18 \(22\)$/m);
+  assert.match(report, /^• PVR \(TD\): 2\.00 WU \/ 160\.00 dynes·s·cm⁻⁵$/m);
+});
+
+test('LPA mean 23 cannot replace a missing MPA mean for TD PVR', () => {
+  const {STATE, CALC, SUMMARY} = reportTool();
+  STATE.rhc = {...tdPressures, mpa_mean: ''};
+  assert.ok(Number.isNaN(CALC.rhcValues(STATE.rhc).td.wu));
+  const report = SUMMARY.buildSummary();
+  assert.match(report, /^• LPA: mean 23 mmHg$/m);
+  assert.match(report, /^• CO \(TD\): 5\.00 L\/min$/m);
+  assert.doesNotMatch(report, /PVR/);
+});
+
+test('confirmed MPA estimate 25 is identified on both the pressure and TD PVR lines', () => {
+  const {STATE, CALC, SUMMARY} = reportTool();
+  STATE.rhc = {...tdPressures, mpa_mean: '', mpa_confirmed_pair: '39/18'};
+  assert.equal(CALC.rhcValues(STATE.rhc).td.wu, 2.6);
+  const report = SUMMARY.buildSummary();
+  assert.match(report, /^• MPA: 39\/18 \(25 estimated\)$/m);
+  assert.match(report, /^• PVR \(TD\): 2\.60 WU \/ 208\.00 dynes·s·cm⁻⁵ \(estimated MPA mean\)$/m);
+});
+
+function ffrCase(ffr) {
+  const app = reportTool();
+  const {pci, summary_tail} = app.STATE;
+  pci.targets[0].main_vessel = 'LAD';
+  pci.steps[0].action = 'Checked FFR';
+  if (ffr !== undefined) pci.steps[0].ffr = ffr;
+  summary_tail._auto = true;
+  return app;
+}
+
+test('empty FFR including imported partial steps adds no findings or FFR diagnosis', () => {
+  for (const data of [undefined, null, {}, {base_pdpa:' ', adenosine_200:'', adenosine_400:null},
+                      {no_drift:'false', base_pdpa:false, adenosine_800:'invalid'}]) {
+    const {STATE, SUMMARY, STORE} = ffrCase(data);
+    STATE.summary_tail.diagnosis = 'Prior auto diagnosis and FFR to LAD';
+    STORE.restore(JSON.parse(JSON.stringify(STATE)));
+    assert.doesNotMatch(SUMMARY.buildSummary(), /PCI：|Check FFR|and FFR to|adenosine|Pd\/Pa|pressure drift/);
+  }
+});
+
+test('FFR dose alone does not imply NTG, other doses or absence of drift', () => {
+  const {STATE, SUMMARY} = ffrCase({adenosine_400: ' 0.80 '});
+  const text = SUMMARY.buildSummary();
+  assert.match(text, /Check FFR\n  adenosine 400 mcg IC: Pd\/Pa=0\.80\n/);
+  assert.match(text, /CAG and FFR to LAD/);
+  assert.doesNotMatch(text, /NTG|adenosine (200|800)|pressure drift/);
+  const f = STATE.pci.steps[0].ffr;
+  f.adenosine_400 = '';
+  f.no_drift = true;
+  assert.match(SUMMARY.buildSummary(), /No pressure drift when pulling out/);
+  assert.doesNotMatch(SUMMARY.buildSummary(), /and FFR to|Pd\/Pa|Check FFR/);
+  f.no_drift = false;
+  assert.doesNotMatch(SUMMARY.buildSummary(), /pressure drift|PCI：/);
+});
+
+test('FFR values survive JSON round trip without populating an empty second target', () => {
+  const {STATE, SUMMARY, STORE, newTarget} = ffrCase({
+    base_pdpa:'0.98', adenosine_200:0.88, adenosine_800:'0.76', no_drift:true
+  });
+  const rca = newTarget('other');
+  rca.main_vessel = 'RCA';
+  STATE.pci.targets.push(rca);
+  STATE.pci.stepsByTarget[rca.id] = [{action:'Checked FFR'}];
+  STORE.restore(JSON.parse(JSON.stringify(STATE)));
+  const report = SUMMARY.buildSummary();
+  assert.match(report, /Check FFR with premedication NTG 200mcg IC, Pd\/Pa=0\.98\n  adenosine 200 mcg IC: Pd\/Pa=0\.88\n  adenosine 800 mcg IC: Pd\/Pa=0\.76\n  No pressure drift when pulling out/);
+  assert.doesNotMatch(report, /adenosine 400|Target 2|FFR to .*RCA/);
+  assert.match(report, /CAG and FFR to LAD/);
+});
+
+test('a flat legacy FFR step is not duplicated across equipment targets', () => {
+  const {STATE, SUMMARY, STORE, newTarget} = ffrCase({base_pdpa:0.94});
+  const rca = newTarget('other');
+  rca.main_vessel = 'RCA';
+  STATE.pci.targets.push(rca);
+  const old = JSON.parse(JSON.stringify(STATE));
+  delete old.pci.stepsByTarget;
+  old.pci.steps[0].ui_active_targetId = rca.id;
+  old.pci.steps[0].targetItems = {[rca.id]:[{}], [old.pci.targets[0].id]:[{}]};
+  STORE.restore(old);
+  const report = SUMMARY.buildSummary();
+  assert.equal(report.match(/Pd\/Pa=0\.94/g).length, 1);
+  assert.match(report, /FFR to RCA/);
+  assert.doesNotMatch(report, /FFR to LAD|Target 1/);
+});

@@ -180,7 +180,17 @@ input:focus, select:focus, textarea:focus{ box-shadow:0 0 0 3px var(--focus); }
 }
 .target-row .title{ font-size:12px; color:var(--muted); }
 .target-row .controls{ display:flex; gap:8px; align-items:flex-end; }
-.row-actions{ display:flex; gap:6px; align-items:center; }
+.row-actions{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.ffr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
+.ffr-grid .field{min-width:0;justify-content:flex-end}
+.ffr-grid input[aria-invalid=true]{border-color:var(--danger)}
+.ffr-grid .field:has([aria-invalid=true])::after{content:"請填寫數值，未列入報告";color:#ffa5a5;font-size:13px}
+.ffr-check{display:flex;align-items:center;gap:6px;min-height:42px}
+.ffr-check input{width:17px;height:17px;margin:0}
+@media(max-width:800px){
+  .ffr-grid input{font-size:16px;min-height:42px}
+  .step-card .top,.step-card .row-actions{min-width:0}
+}
 .icon-btn{
   padding:6px 8px; border-radius:8px; background:var(--chip); border:1px solid var(--border); cursor:pointer;
 }
@@ -595,7 +605,8 @@ input:focus, select:focus, textarea:focus{ box-shadow:0 0 0 3px var(--focus); }
 
       <div class="field">
         <label>可編輯摘要</label>
-        <textarea id="summary-text" rows="12" class="mono"></textarea>
+        <span id="ffr-review" role="status" class="rhc-error" hidden>可編輯摘要的 FFR 紀錄與目前表單不同。複製前請核對，或重新產生摘要。</span>
+        <textarea id="summary-text" rows="12" class="mono" aria-describedby="ffr-review"></textarea>
       </div>
     </div>
   </section>
@@ -807,6 +818,16 @@ const WIRE_TARGET_VESSELS = ["LAD","D1","D2","LCx","OM1","OM2","dRCA","PDA","PLA
   ns.newVessel = newVessel;
   ns.newTarget = newTarget;
   ns.newStep = newStep;
+  // One recording per step. Keep JSON keys and each dose independent.
+  ns.FFR_FIELDS = [
+    {id:"base", key:"base_pdpa", label:"Premed NTG 200 mcg IC"},
+    ...[200,400,800].map(dose=>({id:"a"+dose, key:"adenosine_"+dose, dose, label:"Adenosine "+dose+" mcg IC"}))
+  ];
+  ns.ffrText = value => typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+  ns.ffrReading = value => {
+    const text = ns.ffrText(value);
+    return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(text) && Number.isFinite(Number(text)) ? text : "";
+  };
   ns.newEquipment = newEquipment;
   ns.STATE = STATE;
   const STATE_DEFAULTS = JSON.parse(JSON.stringify(STATE));
@@ -2298,11 +2319,16 @@ function bindCAGHeaderCollapse(){
           <label>補充內容<textarea rows="3" data-step="${idx}|supplementText" placeholder="自動接在逗號後，按 Enter 可換行"></textarea></label>
         </div>
         <div class="target-tabs">
-          ${ns.STATE.pci.targets.map((t,i)=>`<button class="tgt-tab ${t.id===activeTgtId?'active':''}" data-step="${idx}|tgt|sel|${t.id}">${targetTabText(t, i+1)}</button>`).join("")}
+          ${ns.STATE.pci.targets.map((t,i)=>{
+            // FFR belongs to the outer target's step, never to an equipment tab.
+            if(step.action==="Checked FFR"){
+              return t.id===ns.STATE.pci.ui_active_targetId ? `<strong>${escapeEditorText(targetTabText(t,i+1))}</strong>` : "";
+            }
+            return `<button class="tgt-tab ${t.id===activeTgtId?'active':''}" data-step="${idx}|tgt|sel|${t.id}">${targetTabText(t, i+1)}</button>`;
+          }).join("")}
         </div>
 
-
-        ${step.action!=="Free text" ? `
+        ${step.action!=="Free text" && step.action!=="Checked FFR" ? `
         <div class="selector" style="margin-top:8px">
           <div class="ms">
             <label class="title">with Equipment</label>
@@ -2482,19 +2508,27 @@ card.querySelectorAll("[data-step]").forEach(btn=>{
       });
     });
 
-    card.querySelectorAll("[data-step*='|ffr|']")?.forEach(el=>{
-      el.addEventListener(el.type==="checkbox" ? "change" : "input", (e)=>{
-        const [i, type, key] = e.currentTarget.dataset.step.split("|");
-        const stepRef = ns.STATE.pci.steps[Number(i)];
-        stepRef.ffr = stepRef.ffr || { base_pdpa:"", adenosine_200:"", adenosine_400:"", adenosine_800:"", no_drift:false };
-        if(key==="drift"){ stepRef.ffr.no_drift = e.currentTarget.checked; }
-        if(key==="base") stepRef.ffr.base_pdpa = e.currentTarget.value;
-        if(key==="a200") stepRef.ffr.adenosine_200 = e.currentTarget.value;
-        if(key==="a400") stepRef.ffr.adenosine_400 = e.currentTarget.value;
-        if(key==="a800") stepRef.ffr.adenosine_800 = e.currentTarget.value;
+    if(step.action==="Checked FFR"){
+      if(!step.ffr || typeof step.ffr!=="object" || Array.isArray(step.ffr)) step.ffr = {};
+      const f = step.ffr;
+      for(const {id,key} of ns.FFR_FIELDS){
+        const input = card.querySelector(`[data-step="${idx}|ffr|${id}"]`);
+        input.value = ns.ffrText(f[key]);
+        const validate = ()=>input.setAttribute("aria-invalid", String(!!input.value.trim() && !ns.ffrReading(input.value)));
+        validate();
+        input.oninput = ()=>{
+          f[key] = input.value;
+          validate();
+          renderAutoSummary();
+        };
+      }
+      const drift = card.querySelector(`[data-step="${idx}|ffr|drift"]`);
+      drift.checked = f.no_drift === true;
+      drift.onchange = ()=>{
+        f.no_drift = drift.checked;
         renderAutoSummary();
-      });
-    });
+      };
+    }
 
     if(step.action==="Free text"){
       card.querySelector(`[data-step="${idx}|note"]`)?.addEventListener("input",(e)=>{
@@ -2571,6 +2605,16 @@ card.querySelectorAll("[data-step]").forEach(btn=>{
   function stepDynamicRowsHTML(step, idx, activeTgtId){
     ensureStep(step);
     if(step.action==="Free text") return "";
+    // Checked FFR has no equipment. Render once even when the items list is empty.
+    if(step.action==="Checked FFR"){
+      return `<div class="ffr-grid" role="group" aria-label="FFR recording">
+        ${ns.FFR_FIELDS.map(({id,label})=>`<div class="field">
+          <label for="ffr-${idx}-${id}">${label} · Pd/Pa</label>
+          <input type="text" inputmode="decimal" autocomplete="off" id="ffr-${idx}-${id}" data-step="${idx}|ffr|${id}"/>
+        </div>`).join("")}
+      </div>
+      <label class="ffr-check"><input type="checkbox" data-step="${idx}|ffr|drift"/>No pressure drift when pulling out</label>`;
+    }
     const arr = step.targetItems[activeTgtId] || [];
 
     return arr.map((it,j)=>{
@@ -2687,18 +2731,6 @@ card.querySelectorAll("[data-step]").forEach(btn=>{
           <div class="target-row">
             <div class="title">${title}</div>
             <div class="field"><em>No location needed.</em></div>
-          </div>`;
-      }
-      else if(step.action==="Checked FFR"){
-        const f = step.ffr || (step.ffr = { base_pdpa:"", adenosine_200:"", adenosine_400:"", adenosine_800:"", no_drift:false });
-        return `
-          <div class="target-row">
-            <div class="title">FFR recording</div>
-            <div class="field"><label>Premed NTG 200 mcg IC, Pd/Pa</label><input data-step="${idx}|ffr|base" value="${f.base_pdpa||""}"/></div>
-            <div class="field"><label>Adenosine 200 mcg IC: Pd/Pa</label><input data-step="${idx}|ffr|a200" value="${f.adenosine_200||""}"/></div>
-            <div class="field"><label>Adenosine 400 mcg IC: Pd/Pa</label><input data-step="${idx}|ffr|a400" value="${f.adenosine_400||""}"/></div>
-            <div class="field"><label>Adenosine 800 mcg IC: Pd/Pa</label><input data-step="${idx}|ffr|a800" value="${f.adenosine_800||""}"/></div>
-            <div class="field"><label><input type="checkbox" data-step="${idx}|ffr|drift" ${f.no_drift?'checked':''} /> No pressure drift when pulling out</label></div>
           </div>`;
       }
       return "";
@@ -2968,30 +3000,30 @@ function pastSentenceFor(action, it){
     return [];
   }
 
+  function ffrMeasurements(step){
+    const lines = [];
+    for(const {id,key,dose} of ns.FFR_FIELDS){
+      const value = ns.ffrReading(step.ffr?.[key]);
+      if(!value) continue;
+      if(id==="base"){
+        lines.push(`Check FFR with premedication NTG 200mcg IC, Pd/Pa=${value}`);
+      }else{
+        if(!lines.length) lines.push("Check FFR");
+        lines.push(`adenosine ${dose} mcg IC: Pd/Pa=${value}`);
+      }
+    }
+    return lines;
+  }
+
   function stepLineForTarget(step, targetId){
     const a = step.action;
     if(a==="Free text"){
       const t = (step.note||"").trim();
       return t ? (t.endsWith(".") ? t : `${t}.`) : "";
     }
-      // Checked FFR：直接回傳多行字串（不依賴器材 items）
-    if (a === "Checked FFR") {
-      const f = step.ffr || {};
-      const base = (f.base_pdpa ?? "0.98");   // 預設 0.98
-      const a200 = (f.adenosine_200 ?? "");
-      const a400 = (f.adenosine_400 ?? "");
-      const a800 = (f.adenosine_800 ?? "");
-      const drift = (f.no_drift ?? true);     // 預設顯示 "No pressure drift..."
-
-      const lines = [];
-      // 依你提供的格式（前後有「. 」開頭/行首空白）
-      lines.push(`Check FFR with premedication NTG 200mcg IC, Pd/Pa=${base}`);
-      lines.push(`adenosine 200 mcg IC: Pd/Pa=${a200}`);
-      lines.push(`adenosine 400 mcg IC: Pd/Pa=${a400}`);
-      lines.push(`adenosine 800 mcg IC: Pd/Pa=${a800}`);
-      if (drift) lines.push(`No pressure drift when pulling out`);
-
-      // 傳回多行；buildSummary 會逐行編號
+    if(a==="Checked FFR"){
+      const lines = ffrMeasurements(step);
+      if(step.ffr?.no_drift === true) lines.push("No pressure drift when pulling out");
       return lines.join("\n");
     }
 
@@ -3250,7 +3282,7 @@ function analyzePCI(){
         const list = stepsByTarget[tid] || [];
         const t = byId[tid];
         list.forEach(st=>{
-          if(st.action === "Checked FFR"){
+          if(t && st.action === "Checked FFR" && ffrMeasurements(st).length){
             // 先用 target 主幹；沒有就從 step 內 target/vessel 或 code 推回
             const mv = normMainVessel(t?.main_vessel || st?.target?.vessel || st?.target?.code || "");
             if(mv) set.add(mv);
@@ -3702,7 +3734,10 @@ if (headerParts.length){
         const itemTargets = pci.targets.filter(t => st.targetItems?.[t.id]?.length).map(t => t.id);
         const fallback = pci.targets.some(t => t.id === st.ui_active_targetId)
           ? st.ui_active_targetId : pci._ui_active_targetId;
-        (itemTargets.length ? itemTargets : [fallback]).forEach(tid => {
+        // A legacy FFR reading is step-level, so never duplicate it across equipment targets.
+        const owners = itemTargets.length && (st.action!=="Checked FFR" || itemTargets.length===1)
+          ? itemTargets : [fallback];
+        owners.forEach(tid => {
           const copy = JSON.parse(JSON.stringify(st));
           copy.ui_active_targetId = tid;
           copy.targetItems = { [tid]: copy.targetItems?.[tid] || [] };
@@ -3765,7 +3800,20 @@ if (headerParts.length){
       if(ta)  ta.value = txt;
       if(pre) pre.textContent = txt;
     });
-    $("#summary-text")?.addEventListener("input", e => { ns.STATE.summary.text = e.target.value; });
+    // Imported drafts may contain an old generated FFR result in the editable
+    // text. Flag discrepancies without destroying any manually edited report.
+    const editor = $("#summary-text"), preview = $("#auto-summary");
+    const ffrLines = text => text.split("\n").filter(line =>
+      /Pd\/Pa=|No pressure drift when pulling out|and FFR to |Check FFR/.test(line)
+    ).join("\n");
+    const checkFFR = ()=>{
+      $("#ffr-review").hidden = !editor.value || ffrLines(editor.value)===ffrLines(preview.textContent);
+    };
+    new MutationObserver(checkFFR).observe(preview, {childList:true});
+    editor.addEventListener("input", e => {
+      ns.STATE.summary.text = e.target.value;
+      checkFFR();
+    });
   }
 
   function hookTabs(){
