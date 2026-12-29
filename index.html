@@ -180,7 +180,17 @@ input:focus, select:focus, textarea:focus{ box-shadow:0 0 0 3px var(--focus); }
 }
 .target-row .title{ font-size:12px; color:var(--muted); }
 .target-row .controls{ display:flex; gap:8px; align-items:flex-end; }
-.row-actions{ display:flex; gap:6px; align-items:center; }
+.row-actions{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.ffr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
+.ffr-grid .field{min-width:0;justify-content:flex-end}
+.ffr-grid input[aria-invalid=true]{border-color:var(--danger)}
+.ffr-grid .field:has([aria-invalid=true])::after{content:"請填寫數值，未列入報告";color:#ffa5a5;font-size:13px}
+.ffr-check{display:flex;align-items:center;gap:6px;min-height:42px}
+.ffr-check input{width:17px;height:17px;margin:0}
+@media(max-width:800px){
+  .ffr-grid input{font-size:16px;min-height:42px}
+  .step-card .top,.step-card .row-actions{min-width:0}
+}
 .icon-btn{
   padding:6px 8px; border-radius:8px; background:var(--chip); border:1px solid var(--border); cursor:pointer;
 }
@@ -334,6 +344,47 @@ input:focus, select:focus, textarea:focus{ box-shadow:0 0 0 3px var(--focus); }
 .vessel-controls{border:0;margin:0;padding:0;min-width:0}
 .vessel-controls:disabled [data-bif]{pointer-events:none}
 .vessel-controls:disabled{opacity:.55}
+
+/* Right heart measurements follow the pullback from distal to proximal. */
+#rhc-body {display:grid;gap:12px;min-width:0}
+#rhc-body h4 {border-top:1px solid var(--border);margin:3px 0 0;padding-top:12px;color:var(--accent);font-size:15px}
+#rhc-body small {font-weight:400;color:var(--muted);margin-left:6px}
+#rhc-body .field {min-width:0;gap:3px}
+#rhc-body .field>label {font-size:13px;color:#bdc9d6}
+#rhc-body input {font:inherit;font-variant-numeric:tabular-nums}
+#rhc-body input[readonly] {background:#11222a;color:var(--accent-2)}
+#rhc-body input[aria-invalid=true]{border-color:var(--danger)}
+.rhc-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.rhc-results {grid-template-columns:repeat(3,minmax(0,1fr))}
+.rhc-note,.rhc-estimate {color:#bfccda;font-size:13px}
+.rhc-estimate:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:2px 16px;margin-top:6px}
+.rhc-estimate span {color:#ffd291}
+.rhc-estimate label,.rhc-note label {display:inline-flex;align-items:center;cursor:pointer;min-height:32px;gap:6px}
+#rhc-body input[type=checkbox]{accent-color:var(--accent);width:17px;height:17px;margin:0}
+.rhc-error {font-size:13px;color:#ffa5a5}
+.rhc-error:empty {display:none}
+#rhc-pvr-note {color:var(--accent-2)}
+@media(max-width:1050px){
+  .rhc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rhc-grid .field:only-child {grid-column:1/-1}
+  .rhc-results .field:first-child {grid-column:1/-1}
+}
+@media(max-width:800px){
+  .app{padding:10px}
+  .app-header,.card-header{flex-wrap:wrap}
+  .app-header{padding:10px}
+  .tabs .hint{display:none}
+  #rhc-body input {font-size:16px;min-height:42px}
+  .rhc-grid {gap:8px}
+  .rhc-estimate label,.rhc-note label {min-height:42px}
+  #rhc-body input[type=checkbox]{min-height:0}
+  .summary-pane .field{min-width:0;max-width:100%}
+  .summary-pane .row>.field{min-width:100%}
+  #tail-dx{min-width:0}
+  #btn-gen-dx {white-space:nowrap}
+  #summary-text{font-size:16px}
+}
+
 </style>
 </head>
 <body>
@@ -488,7 +539,7 @@ input:focus, select:focus, textarea:focus{ box-shadow:0 0 0 3px var(--focus); }
             <div class="panel-header"><h2>Right Heart Catheterization (RHC)</h2></div>
 
             <section class="card">
-              <div class="card-header"><h3>Patient & Mixed Venous</h3></div>
+              <div class="card-header"><h3>Hemodynamics &amp; Oximetry</h3></div>
               <div class="card-body" id="rhc-body"><!-- 由 JS 動態渲染 --></div>
             </section>
           </section>
@@ -554,7 +605,8 @@ input:focus, select:focus, textarea:focus{ box-shadow:0 0 0 3px var(--focus); }
 
       <div class="field">
         <label>可編輯摘要</label>
-        <textarea id="summary-text" rows="12" class="mono"></textarea>
+        <span id="ffr-review" role="status" class="rhc-error" hidden>可編輯摘要的 FFR 紀錄與目前表單不同。複製前請核對，或重新產生摘要。</span>
+        <textarea id="summary-text" rows="12" class="mono" aria-describedby="ffr-review"></textarea>
       </div>
     </div>
   </section>
@@ -568,6 +620,7 @@ window.CAGPCI = window.CAGPCI || {};
 (function(ns){
   // CAG 架構（同你前版）
   const VESSELS = ["LM","LAD","LCx","RCA"];
+  const CAG_FINDINGS = { diffuseEctasia: "Diffuse ectasia", calcification: "Calcification" };
   const VESSEL_SEGMENTS = {
     "LM":  ["ostial","shaft","distal"],
     "LAD": ["ostial","proximal","D1","middle","D2","distal","diffused p-mLAD","diffused m-dLAD","long diffused LAD"],
@@ -613,6 +666,8 @@ window.CAGPCI = window.CAGPCI || {};
     return {
       vessel,
       hypoplasia: false,
+      diffuseEctasia: false,
+      calcification: false,
       segments: [{ segment:"", stenosis:"patent", isr:false, supplement:false, supplementText:"" }],
       bifurcation:{
         enabled:false, site:"", mode:"manual",
@@ -718,11 +773,11 @@ window.CAGPCI = window.CAGPCI || {};
 
         // 壓力與飽和度
         pcwp: "",
-        lpa_sys: "", lpa_dia: "", lpa_mean: "",
-        rpa_sys: "", rpa_dia: "", rpa_mean: "",
+        lpa_sys: "", lpa_dia: "", lpa_mean: "", lpa_svo2: "",
+        rpa_sys: "", rpa_dia: "", rpa_mean: "", rpa_svo2: "",
         mpa_sys: "", mpa_dia: "", mpa_mean: "", mpa_svo2: "",
         rv_edp: "", rv_svo2: "",
-        ra_mean: "", ra_svo2_u: "", ra_svo2_m: "", ra_svo2_l: "",
+        ra_mean: "", ra_svo2: "", ra_svo2_u: "", ra_svo2_m: "", ra_svo2_l: "",
         svc_mean: "", svc_svo2: "",
         ivc_mean: "", ivc_svo2: "",
 
@@ -752,7 +807,7 @@ window.CAGPCI = window.CAGPCI || {};
 const WIRE_TARGET_VESSELS = ["LAD","D1","D2","LCx","OM1","OM2","dRCA","PDA","PLA","Other"];
 
   ns.ENUMS = {
-    VESSELS, VESSEL_SEGMENTS, STENOSIS_BASE, STENOSIS_FULL,
+    VESSELS, VESSEL_SEGMENTS, CAG_FINDINGS, STENOSIS_BASE, STENOSIS_FULL,
     BIFURCATION_SITES, MEDS, EQUIP_CLASSES,
     ACTIONS, ACTION_EQUIP_CLASSES, DEFAULTS,
     WIRE_TARGET_VESSELS,
@@ -763,6 +818,16 @@ const WIRE_TARGET_VESSELS = ["LAD","D1","D2","LCx","OM1","OM2","dRCA","PDA","PLA
   ns.newVessel = newVessel;
   ns.newTarget = newTarget;
   ns.newStep = newStep;
+  // One recording per step. Keep JSON keys and each dose independent.
+  ns.FFR_FIELDS = [
+    {id:"base", key:"base_pdpa", label:"Premed NTG 200 mcg IC"},
+    ...[200,400,800].map(dose=>({id:"a"+dose, key:"adenosine_"+dose, dose, label:"Adenosine "+dose+" mcg IC"}))
+  ];
+  ns.ffrText = value => typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+  ns.ffrReading = value => {
+    const text = ns.ffrText(value);
+    return /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(text) && Number.isFinite(Number(text)) ? text : "";
+  };
   ns.newEquipment = newEquipment;
   ns.STATE = STATE;
   const STATE_DEFAULTS = JSON.parse(JSON.stringify(STATE));
@@ -831,6 +896,8 @@ const WIRE_TARGET_VESSELS = ["LAD","D1","D2","LCx","OM1","OM2","dRCA","PDA","PLA
     next.angiography.vessels = next.angiography.vessels.map(v => ({
       ...ns.newVessel(v.vessel), ...v,
       hypoplasia: ["LCx","RCA"].includes(v.vessel) && v.hypoplasia === true,
+      diffuseEctasia: v.diffuseEctasia === true,
+      calcification: v.calcification === true,
       segments: v.segments.filter(row=>row && typeof row === "object" && !Array.isArray(row)).map(row=>({
         ...row, supplement: row.supplement === true,
         supplementText: typeof row.supplementText === "string" ? row.supplementText : ""
@@ -1024,6 +1091,64 @@ const WIRE_TARGET_VESSELS = ["LAD","D1","D2","LCx","OM1","OM2","dRCA","PDA","PLA
     return w * 80;
   };
 
+  // Keep the recorded mean separate from a confirmed estimate. The consent
+  // key belongs to one side and one specific pair of pressures only.
+  const C = ns.CALC;
+  C.paSites = ["lpa", "rpa", "mpa"];
+  C.rhcValues = R => {
+    const errors = {};
+    const has = key => R[key] != null && String(R[key]).trim() !== "";
+    function read(key, positive = false){
+      if(!has(key)) return NaN;
+      const value = N(R[key]);
+      const sat = key.includes("svo2") || key === "sao2";
+      if(!Number.isFinite(value) || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(String(R[key]).trim())
+          || value < 0 || (positive && value === 0) || (sat && value > 100)){
+        errors[key] = sat ? "請輸入 0 至 100 %" : positive ? "請輸入大於 0 的數值" : "請輸入非負數";
+        return NaN;
+      }
+      return value;
+    }
+    const pa = {};
+    for(const site of C.paSites){
+      const s = site+"_sys", d = site+"_dia", m = site+"_mean";
+      let sys = read(s,true), dia = read(d), mean = read(m);
+      if(sys < dia){
+        errors[s] = "收縮壓不可低於舒張壓";
+        sys = dia = NaN;
+      }
+      if(mean < dia || mean > sys){
+        errors[m] = "實測平均壓須在舒張壓與收縮壓之間";
+        mean = NaN;
+      }
+      if(errors[s] || errors[d]) mean = NaN;
+      const estimate = C.map_mmHg(sys, dia);
+      const pair = !has(m) && Number.isFinite(estimate) ? sys+"/"+dia : "";
+      const estimated = !!pair && R[site+"_confirmed_pair"] === pair;
+      pa[site] = {sys, dia, mean:estimated ? estimate : mean, estimate, estimated, pair,
+                  sat:read(site+"_svo2")};
+    }
+    const pcwp = read("pcwp");
+    const bsa = C.bsa_m2(read("height_cm",true), read("weight_kg",true));
+    const vo2 = C.vo2_ml_min(read("age"), bsa);
+    const sa = read("sao2"), hb = read("hb",true);
+    const coF = C.co_fick(vo2, sa, pa.mpa.sat, hb);
+    const coTD = read("co_td",true);
+    const chambers = {};
+    for(const site of ["rv","ra","svc","ivc"]){
+      chambers[site] = {pressure:read(site === "rv" ? "rv_edp" : site+"_mean"), sat:read(site+"_svo2")};
+    }
+    const raSamples = ["u","m","l"].map(level => read("ra_svo2_"+level));
+    const mixed = C.mvb_svo2_pct(chambers.svc.sat, chambers.ivc.sat);
+    const output = (label, co) => {
+      const wu = C.pvr_wu(pa.mpa.mean, pcwp, co);
+      return {label, co, wu, dynes:C.pvr_dynes(wu)};
+    };
+    return {errors, pa, pcwp, chambers, raSamples, mixed, bsa, vo2,
+            fick:output("Fick",coF), td:output("TD",coTD),
+            fickWarning:sa <= pa.mpa.sat ? "SaO₂ 須高於 MPA SvO₂，未計算 Fick CO。" : "",
+            pvrWarning:pa.mpa.mean < pcwp ? "MPA mean 低於 PCWP，請核對壓力，未計算 PVR。" : ""};
+  };
 })(window.CAGPCI || (window.CAGPCI = {}));
 </script>
     <script data-source="ui.updated.js">// 器材類別排序優先順序（找不到的類別排最後）
@@ -1739,6 +1864,7 @@ function bindCAGHeaderCollapse(){
   function renderVesselCard(vObj, idx){
     const card = document.createElement("div");
     card.className = "card lesion-card";
+    card.dataset.cagVessel = vObj.vessel;
     card.innerHTML = `
       <div class="card-header">
         <div class="head"><strong>${vObj.vessel}</strong><span class="badge">CAG</span></div>
@@ -1746,6 +1872,11 @@ function bindCAGHeaderCollapse(){
       </div>
       <div class="card-body">
         <fieldset class="vessel-controls stack gap-16" ${isHypoplastic(vObj)?'disabled':''}>
+          <div class="row" role="group" aria-label="${escapeEditorText(vObj.vessel)} findings">
+            ${Object.entries(ns.ENUMS.CAG_FINDINGS).map(([key, label])=>
+              `<label class="flag-check"><input type="checkbox" data-cag-finding="${key}" ${vObj[key] === true ? 'checked' : ''}/> ${label}</label>`
+            ).join("")}
+          </div>
           <div class="stack gap-8" id="rows-${idx}">
             ${vObj.segments.map((row, j)=> rowHTML(vObj, idx, row, j)).join("")}
           </div>
@@ -1759,6 +1890,13 @@ function bindCAGHeaderCollapse(){
       renderVessels();
       renderAutoSummary();
     };
+    card.querySelectorAll("[data-cag-finding]").forEach(input=>{
+      input.onchange = ()=>{
+        if(isHypoplastic(vObj)) return;
+        vObj[input.dataset.cagFinding] = input.checked;
+        renderAutoSummary();
+      };
+    });
     bindRowEvents(card, vObj, idx);
     bindBifurcationEvents(card, vObj, idx);
     return card;
@@ -2181,11 +2319,16 @@ function bindCAGHeaderCollapse(){
           <label>補充內容<textarea rows="3" data-step="${idx}|supplementText" placeholder="自動接在逗號後，按 Enter 可換行"></textarea></label>
         </div>
         <div class="target-tabs">
-          ${ns.STATE.pci.targets.map((t,i)=>`<button class="tgt-tab ${t.id===activeTgtId?'active':''}" data-step="${idx}|tgt|sel|${t.id}">${targetTabText(t, i+1)}</button>`).join("")}
+          ${ns.STATE.pci.targets.map((t,i)=>{
+            // FFR belongs to the outer target's step, never to an equipment tab.
+            if(step.action==="Checked FFR"){
+              return t.id===ns.STATE.pci.ui_active_targetId ? `<strong>${escapeEditorText(targetTabText(t,i+1))}</strong>` : "";
+            }
+            return `<button class="tgt-tab ${t.id===activeTgtId?'active':''}" data-step="${idx}|tgt|sel|${t.id}">${targetTabText(t, i+1)}</button>`;
+          }).join("")}
         </div>
 
-
-        ${step.action!=="Free text" ? `
+        ${step.action!=="Free text" && step.action!=="Checked FFR" ? `
         <div class="selector" style="margin-top:8px">
           <div class="ms">
             <label class="title">with Equipment</label>
@@ -2365,19 +2508,27 @@ card.querySelectorAll("[data-step]").forEach(btn=>{
       });
     });
 
-    card.querySelectorAll("[data-step*='|ffr|']")?.forEach(el=>{
-      el.addEventListener(el.type==="checkbox" ? "change" : "input", (e)=>{
-        const [i, type, key] = e.currentTarget.dataset.step.split("|");
-        const stepRef = ns.STATE.pci.steps[Number(i)];
-        stepRef.ffr = stepRef.ffr || { base_pdpa:"", adenosine_200:"", adenosine_400:"", adenosine_800:"", no_drift:false };
-        if(key==="drift"){ stepRef.ffr.no_drift = e.currentTarget.checked; }
-        if(key==="base") stepRef.ffr.base_pdpa = e.currentTarget.value;
-        if(key==="a200") stepRef.ffr.adenosine_200 = e.currentTarget.value;
-        if(key==="a400") stepRef.ffr.adenosine_400 = e.currentTarget.value;
-        if(key==="a800") stepRef.ffr.adenosine_800 = e.currentTarget.value;
+    if(step.action==="Checked FFR"){
+      if(!step.ffr || typeof step.ffr!=="object" || Array.isArray(step.ffr)) step.ffr = {};
+      const f = step.ffr;
+      for(const {id,key} of ns.FFR_FIELDS){
+        const input = card.querySelector(`[data-step="${idx}|ffr|${id}"]`);
+        input.value = ns.ffrText(f[key]);
+        const validate = ()=>input.setAttribute("aria-invalid", String(!!input.value.trim() && !ns.ffrReading(input.value)));
+        validate();
+        input.oninput = ()=>{
+          f[key] = input.value;
+          validate();
+          renderAutoSummary();
+        };
+      }
+      const drift = card.querySelector(`[data-step="${idx}|ffr|drift"]`);
+      drift.checked = f.no_drift === true;
+      drift.onchange = ()=>{
+        f.no_drift = drift.checked;
         renderAutoSummary();
-      });
-    });
+      };
+    }
 
     if(step.action==="Free text"){
       card.querySelector(`[data-step="${idx}|note"]`)?.addEventListener("input",(e)=>{
@@ -2454,6 +2605,16 @@ card.querySelectorAll("[data-step]").forEach(btn=>{
   function stepDynamicRowsHTML(step, idx, activeTgtId){
     ensureStep(step);
     if(step.action==="Free text") return "";
+    // Checked FFR has no equipment. Render once even when the items list is empty.
+    if(step.action==="Checked FFR"){
+      return `<div class="ffr-grid" role="group" aria-label="FFR recording">
+        ${ns.FFR_FIELDS.map(({id,label})=>`<div class="field">
+          <label for="ffr-${idx}-${id}">${label} · Pd/Pa</label>
+          <input type="text" inputmode="decimal" autocomplete="off" id="ffr-${idx}-${id}" data-step="${idx}|ffr|${id}"/>
+        </div>`).join("")}
+      </div>
+      <label class="ffr-check"><input type="checkbox" data-step="${idx}|ffr|drift"/>No pressure drift when pulling out</label>`;
+    }
     const arr = step.targetItems[activeTgtId] || [];
 
     return arr.map((it,j)=>{
@@ -2572,18 +2733,6 @@ card.querySelectorAll("[data-step]").forEach(btn=>{
             <div class="field"><em>No location needed.</em></div>
           </div>`;
       }
-      else if(step.action==="Checked FFR"){
-        const f = step.ffr || (step.ffr = { base_pdpa:"", adenosine_200:"", adenosine_400:"", adenosine_800:"", no_drift:false });
-        return `
-          <div class="target-row">
-            <div class="title">FFR recording</div>
-            <div class="field"><label>Premed NTG 200 mcg IC, Pd/Pa</label><input data-step="${idx}|ffr|base" value="${f.base_pdpa||""}"/></div>
-            <div class="field"><label>Adenosine 200 mcg IC: Pd/Pa</label><input data-step="${idx}|ffr|a200" value="${f.adenosine_200||""}"/></div>
-            <div class="field"><label>Adenosine 400 mcg IC: Pd/Pa</label><input data-step="${idx}|ffr|a400" value="${f.adenosine_400||""}"/></div>
-            <div class="field"><label>Adenosine 800 mcg IC: Pd/Pa</label><input data-step="${idx}|ffr|a800" value="${f.adenosine_800||""}"/></div>
-            <div class="field"><label><input type="checkbox" data-step="${idx}|ffr|drift" ${f.no_drift?'checked':''} /> No pressure drift when pulling out</label></div>
-          </div>`;
-      }
       return "";
     }).join("");
   }
@@ -2595,197 +2744,147 @@ card.querySelectorAll("[data-step]").forEach(btn=>{
 function renderRHC(){
   const wrap = document.querySelector("#rhc-body");
   if(!wrap) return;
-
-  const R = (window.CAGPCI.STATE.rhc ||= {});
-
-  // 產 HTML
+  const ns = window.CAGPCI, C = ns.CALC;
+  const R = ns.STATE.rhc ||= {};
+  const field = (id, key, label) => `
+    <div class="field">
+      <label for="rhc-${id}">${label}</label>
+      <input id="rhc-${id}" type="text" inputmode="decimal" autocomplete="off"
+             data-rhc="${key}" aria-describedby="rhc-${id}-error">
+      <span class="rhc-error" id="rhc-${id}-error"></span>
+    </div>`;
+  const result = (id,label) => `
+    <div class="field"><label for="rhc-${id}">${label}</label><input id="rhc-${id}" readonly></div>`;
+  const saturation = site => field(site+"-svo2",site+"_svo2",site.toUpperCase()+" SvO₂ (%)");
+  const paRow = site => `
+    <div class="rhc-pa" role="group" aria-label="${site.toUpperCase()}">
+      <div class="rhc-grid">
+        ${field(site+"-s",site+"_sys",site.toUpperCase()+" systolic")}
+        ${field(site+"-d",site+"_dia",site.toUpperCase()+" diastolic")}
+        ${field(site+"-m",site+"_mean",site.toUpperCase()+" mean 實測")}
+        ${saturation(site)}
+      </div>
+      <div class="rhc-estimate" hidden>
+        <span id="rhc-${site}-estimate" aria-live="polite"></span>
+        <label><input type="checkbox" data-confirm="${site}" id="rhc-${site}-confirm">
+          採用${site==="mpa"?"於報告及 PVR":"於報告"}</label>
+      </div>
+    </div>`;
   wrap.innerHTML = `
-    <div class="stack gap-12">
-
-      <div class="row">
-        <div class="field"><label>Height (cm)</label><input id="rhc-h" type="number" min="0" value="${R.height_cm??""}"></div>
-        <div class="field"><label>Weight (kg)</label><input id="rhc-w" type="number" min="0" value="${R.weight_kg??""}"></div>
-        <div class="field"><label>Age (y)</label><input id="rhc-age" type="number" min="0" value="${R.age??""}"></div>
-      </div>
-
-      <div class="row">
-        <div class="field"><label>SaO₂ (%)</label><input id="rhc-sao2" type="number" min="0" max="100" value="${R.sao2??""}"></div>
-        <div class="field"><label>Hb (g/dL)</label><input id="rhc-hb" type="number" min="0" step="0.1" value="${R.hb??""}"></div>
-        <div class="field"><label>CO (thermodilution, L/min)</label><input id="rhc-co-td" type="number" min="0" step="0.1" value="${R.co_td??""}"></div>
-      </div>
-
-      <div class="row">
-        <div class="field"><label>PCWP (mmHg)</label><input id="rhc-pcwp" type="number" min="0" step="0.1" value="${R.pcwp??""}"></div>
-        <div class="field"><label>MPA (s/d/m)</label>
-          <div class="row" style="gap:6px">
-            <input id="rhc-mpa-s" type="number" min="0" step="0.1" placeholder="s" value="${R.mpa_sys??""}">
-            <input id="rhc-mpa-d" type="number" min="0" step="0.1" placeholder="d" value="${R.mpa_dia??""}">
-            <input id="rhc-mpa-m" type="number" min="0" step="0.1" placeholder="m" value="${R.mpa_mean??""}">
-          </div>
-        </div>
-        <div class="field"><label>MPA SvO₂ (%)</label><input id="rhc-mpa-svo2" type="number" min="0" max="100" value="${R.mpa_svo2??""}"></div>
-      </div>
-
-      <div class="row">
-        <div class="field"><label>LPA (s/d/m)</label>
-          <div class="row" style="gap:6px">
-            <input id="rhc-lpa-s" type="number" min="0" step="0.1" value="${R.lpa_sys??""}">
-            <input id="rhc-lpa-d" type="number" min="0" step="0.1" value="${R.lpa_dia??""}">
-            <input id="rhc-lpa-m" type="number" min="0" step="0.1" value="${R.lpa_mean??""}">
-          </div>
-        </div>
-        <div class="field"><label>RPA (s/d/m)</label>
-          <div class="row" style="gap:6px">
-            <input id="rhc-rpa-s" type="number" min="0" step="0.1" value="${R.rpa_sys??""}">
-            <input id="rhc-rpa-d" type="number" min="0" step="0.1" value="${R.rpa_dia??""}">
-            <input id="rhc-rpa-m" type="number" min="0" step="0.1" value="${R.rpa_mean??""}">
-          </div>
-        </div>
-        <div class="field"><label>RV (EDP) / SvO₂ (%)</label>
-          <div class="row" style="gap:6px">
-            <input id="rhc-rv-edp" type="number" min="0" step="0.1" placeholder="EDP" value="${R.rv_edp??""}">
-            <input id="rhc-rv-svo2" type="number" min="0" max="100" placeholder="SvO₂" value="${R.rv_svo2??""}">
-          </div>
-        </div>
-      </div>
-
-      <div class="row">
-        <div class="field"><label>RA mean (mmHg)</label><input id="rhc-ra-mean" type="number" min="0" step="0.1" value="${R.ra_mean??""}"></div>
-        <div class="field"><label>RA SvO₂ u/m/l (%)</label>
-          <div class="row" style="gap:6px">
-            <input id="rhc-ra-svo2-u" type="number" min="0" max="100" placeholder="upper" value="${R.ra_svo2_u??""}">
-            <input id="rhc-ra-svo2-m" type="number" min="0" max="100" placeholder="mid"   value="${R.ra_svo2_m??""}">
-            <input id="rhc-ra-svo2-l" type="number" min="0" max="100" placeholder="lower" value="${R.ra_svo2_l??""}">
-          </div>
-        </div>
-        <div class="field"><label>SVC mean / SvO₂ (%)</label>
-          <div class="row" style="gap:6px">
-            <input id="rhc-svc-mean" type="number" min="0" step="0.1" placeholder="mean" value="${R.svc_mean??""}">
-            <input id="rhc-svc-svo2" type="number" min="0" max="100" placeholder="SvO₂" value="${R.svc_svo2??""}">
-          </div>
-        </div>
-      </div>
-
-      <div class="row">
-        <div class="field"><label>IVC mean / SvO₂ (%)</label>
-          <div class="row" style="gap:6px">
-            <input id="rhc-ivc-mean" type="number" min="0" step="0.1" placeholder="mean" value="${R.ivc_mean??""}">
-            <input id="rhc-ivc-svo2" type="number" min="0" max="100" placeholder="SvO₂" value="${R.ivc_svo2??""}">
-          </div>
-        </div>
-      </div>
-
-      <hr class="sep"/>
-
-      <div class="row">
-        <div class="field">
-          <label>Calculated RA SvO₂ (%) = (3×SVC + IVC)/4</label>
-          <input id="rhc-cra" readonly value="${R.calc_ra_svo2??""}">
-
-        </div>
-        <div class="field"><label>BSA (m²)</label><input id="rhc-bsa" readonly value="${R.bsa_m2??""}"></div>
-        <div class="field"><label>VO₂ (mL/min)</label><input id="rhc-vo2" readonly value="${R.vo2_ml_min??""}"></div>
-      </div>
-
-      <div class="row">
-        <div class="field"><label>CO (Fick, L/min)</label><input id="rhc-co-fick" readonly value="${R.co_fick??""}"></div>
-        <div class="field"><label>PVR by TD (WU / dynes)</label><input id="rhc-pvr-td" readonly value="${R.pvr_wu_td??""}${R.pvr_dynes_td?` / ${R.pvr_dynes_td}`:""}"></div>
-        <div class="field"><label>PVR by Fick (WU / dynes)</label><input id="rhc-pvr-fick" readonly value="${R.pvr_wu_fick??""}${R.pvr_dynes_fick?` / ${R.pvr_dynes_fick}`:""}"></div>
-      </div>
+    <div class="rhc-grid">
+      ${field("h","height_cm","Height (cm)")}
+      ${field("w","weight_kg","Weight (kg)")}
+      ${field("age","age","Age (y)")}
+      ${result("bsa","BSA (m²)")}
     </div>
-  `;
+    <h4>壓力與血氧 <small>mmHg · %</small></h4>
+    <div class="rhc-grid">${field("pcwp","pcwp","PCWP (mmHg)")}</div>
+    <p class="rhc-note">平均壓以實測為準。輸入收縮壓和舒張壓後，可勾選採用估算值（收縮壓＋2 × 舒張壓）÷ 3。</p>
+    ${C.paSites.map(paRow).join("")}
+    <div class="rhc-grid">
+      ${field("rv-edp","rv_edp","RV EDP (mmHg)")}${saturation("rv")}
+      ${field("ra-mean","ra_mean","RA mean (mmHg)")}${saturation("ra")}
+    </div>
+    <div class="rhc-grid">
+      ${field("ra-svo2-u","ra_svo2_u","RA upper SvO₂ (%)")}
+      ${field("ra-svo2-m","ra_svo2_m","RA mid SvO₂ (%)")}
+      ${field("ra-svo2-l","ra_svo2_l","RA lower SvO₂ (%)")}
+    </div>
+    <div class="rhc-grid">
+      ${field("svc-mean","svc_mean","SVC mean (mmHg)")}${saturation("svc")}
+      ${field("ivc-mean","ivc_mean","IVC mean (mmHg)")}${saturation("ivc")}
+    </div>
+    ${result("cra","Calculated RA SvO₂ (%) = (3 × SVC + IVC) / 4")}
+    <h4>CO 與 PVR</h4>
+    <div class="rhc-grid">
+      ${field("sao2","sao2","SaO₂ (%)")}
+      ${field("hb","hb","Hb (g/dL)")}
+      ${result("vo2","Estimated VO₂ (mL/min)")}
+      ${result("co-fick","CO (Fick, L/min)")}
+    </div>
+    <div class="rhc-note">Fick 使用估算 VO₂ 與 MPA SvO₂。
+      <label><input id="rhc-include-vo2" type="checkbox">在報告列出估算 VO₂</label>
+    </div>
+    <div class="rhc-grid rhc-results">
+      ${field("co-td","co_td","CO (thermodilution, L/min)")}
+      ${result("pvr-fick","PVR (Fick)")}
+      ${result("pvr-td","PVR (TD)")}
+    </div>
+    <div class="rhc-note" id="rhc-pvr-note"></div>
+    <div id="rhc-warning" class="rhc-error" role="status"></div>`;
 
-  // 綁定事件（任何變更即重算＋更新 Summary 預覽）
-  wrap.querySelectorAll("input").forEach(inp=>{
-    inp.addEventListener("input", recompute);
-  });
-
-  function val(id){ const el = wrap.querySelector(id); return el ? el.value.trim() : ""; }
-  function setv(id, v){ const el=wrap.querySelector(id); if(el) el.value = (v ?? ""); }
-
-  function fmt2(x){ return (isFinite(x) ? (+x).toFixed(2) : ""); }
+  const get = id => wrap.querySelector("#rhc-"+id);
+  const fields = wrap.querySelectorAll("[data-rhc]");
+  for(const input of fields){
+    const value = R[input.dataset.rhc];
+    input.value = typeof value==="number" || typeof value==="string" ? value : "";
+  }
+  get("include-vo2").checked = R.include_vo2 === true;
+  wrap.oninput = event => {
+    const input = event.target;
+    const {rhc, confirm} = input.dataset;
+    if(rhc){
+      R[rhc] = input.value.trim();
+      // Editing either pressure or entering/clearing a measurement cancels prior consent.
+      const match = /^(lpa|rpa|mpa)_(sys|dia|mean)$/.exec(rhc);
+      if(match) delete R[match[1]+"_confirmed_pair"];
+    }else if(confirm){
+      R[confirm+"_confirmed_pair"] = input.checked ? C.rhcValues(R).pa[confirm].pair : "";
+    }else if(input.id==="rhc-include-vo2"){
+      R.include_vo2 = input.checked;
+    }
+    recompute();
+  };
 
   function recompute(){
-    // 把表單值回寫 state
-    Object.assign(R, {
-      height_cm: val("#rhc-h"),
-      weight_kg: val("#rhc-w"),
-      age:       val("#rhc-age"),
-      sao2:      val("#rhc-sao2"),
-      hb:        val("#rhc-hb"),
-      co_td:     val("#rhc-co-td"),
-
-      pcwp: val("#rhc-pcwp"),
-
-      mpa_sys:  val("#rhc-mpa-s"),  mpa_dia:  val("#rhc-mpa-d"),
-      mpa_mean: val("#rhc-mpa-m"),  mpa_svo2: val("#rhc-mpa-svo2"),
-
-      lpa_sys:  val("#rhc-lpa-s"),  lpa_dia:  val("#rhc-lpa-d"),  lpa_mean: val("#rhc-lpa-m"),
-      rpa_sys:  val("#rhc-rpa-s"),  rpa_dia:  val("#rhc-rpa-d"),  rpa_mean: val("#rhc-rpa-m"),
-
-      rv_edp:   val("#rhc-rv-edp"), rv_svo2:  val("#rhc-rv-svo2"),
-      ra_mean:  val("#rhc-ra-mean"),
-      ra_svo2_u:val("#rhc-ra-svo2-u"),
-      ra_svo2_m:val("#rhc-ra-svo2-m"),
-      ra_svo2_l:val("#rhc-ra-svo2-l"),
-
-      svc_mean: val("#rhc-svc-mean"), svc_svo2: val("#rhc-svc-svo2"),
-      ivc_mean: val("#rhc-ivc-mean"), ivc_svo2: val("#rhc-ivc-svo2")
-    });
-
-    // 計算
-    const bsa = window.CAGPCI.CALC.bsa_m2(R.height_cm, R.weight_kg);
-    const vo2 = window.CAGPCI.CALC.vo2_ml_min(R.age, bsa);
-    const cRA = window.CAGPCI.CALC.mvb_svo2_pct(R.svc_svo2, R.ivc_svo2); // 只做顯示
-    const coF = window.CAGPCI.CALC.co_fick(vo2, R.sao2, R.mpa_svo2, R.hb); // ← 用 MPA SvO₂
-
-
-    const pvrWU_TD    = window.CAGPCI.CALC.pvr_wu(R.mpa_mean, R.pcwp, R.co_td);
-    const pvrDynes_TD = window.CAGPCI.CALC.pvr_dynes(pvrWU_TD);
-
-    const pvrWU_F     = window.CAGPCI.CALC.pvr_wu(R.mpa_mean, R.pcwp, coF);
-    const pvrDynes_F  = window.CAGPCI.CALC.pvr_dynes(pvrWU_F);
-
-    // 反填顯示
-    setv("#rhc-bsa",  fmt2(bsa));
-    setv("#rhc-vo2",  fmt2(vo2));
-    setv("#rhc-cra",  fmt2(cRA));
-    setv("#rhc-co-fick", fmt2(coF));
-    setv("#rhc-pvr-td",   (isFinite(pvrWU_TD) ? `${fmt2(pvrWU_TD)} / ${fmt2(pvrDynes_TD)}` : ""));
-    setv("#rhc-pvr-fick", (isFinite(pvrWU_F)  ? `${fmt2(pvrWU_F)} / ${fmt2(pvrDynes_F)}`   : ""));
-
-    // 存入 state（可供 summary 使用）
-    Object.assign(R, {
-      calc_ra_svo2: isFinite(cRA) ? fmt2(cRA) : "",
-      mvb_svo2:     isFinite(cRA) ? fmt2(cRA) : "", // 兼容舊鍵（若別處用到不會壞）
-      bsa_m2:   isFinite(bsa) ? fmt2(bsa) : "",
-      vo2_ml_min: isFinite(vo2) ? fmt2(vo2) : "",
-      co_fick:  isFinite(coF) ? fmt2(coF) : "",
-      pvr_wu_td: isFinite(pvrWU_TD) ? fmt2(pvrWU_TD) : "",
-      pvr_dynes_td: isFinite(pvrDynes_TD) ? fmt2(pvrDynes_TD) : "",
-      pvr_wu_fick: isFinite(pvrWU_F) ? fmt2(pvrWU_F) : "",
-      pvr_dynes_fick: isFinite(pvrDynes_F) ? fmt2(pvrDynes_F) : ""
-    });
-
-    // 右側 Summary 即時更新
-    const pre = document.querySelector("#auto-summary");
-    if(pre && window.CAGPCI.SUMMARY && window.CAGPCI.SUMMARY.buildSummary){
-      pre.textContent = window.CAGPCI.SUMMARY.buildSummary();
+    const values = C.rhcValues(R);
+    const {pa,bsa,vo2,mixed,fick,td,errors} = values;
+    const f2 = n => Number.isFinite(n) ? n.toFixed(2) : "";
+    for(const input of fields){
+      const error = errors[input.dataset.rhc] || "";
+      input.setAttribute("aria-invalid",String(!!error));
+      wrap.querySelector("#"+input.id+"-error").textContent = error;
     }
+    for(const site of C.paSites){
+      const p = pa[site], label = get(site+"-estimate"), check = get(site+"-confirm");
+      label.parentElement.hidden = !p.pair;
+      label.textContent = p.pair ? `${site.toUpperCase()} mean · estimated ${Number(f2(p.estimate))} mmHg` : "";
+      check.checked = p.estimated;
+      if(!p.estimated) delete R[site+"_confirmed_pair"];
+    }
+    get("bsa").value = f2(bsa);
+    get("vo2").value = f2(vo2);
+    get("cra").value = f2(mixed);
+    get("co-fick").value = f2(fick.co);
+    for(const [method, calculation] of [["td",td],["fick",fick]]){
+      const wu = f2(calculation.wu), dynes = f2(calculation.dynes);
+      get("pvr-"+method).value = wu && dynes ? wu+" / "+dynes : "";
+      R["pvr_wu_"+method] = wu;
+      R["pvr_dynes_"+method] = dynes;
+    }
+    get("pvr-note").textContent = "PVR · WU / dynes·s·cm⁻⁵" +
+      (pa.mpa.estimated ? "　使用 estimated MPA mean" : "");
+    get("warning").textContent = [values.fickWarning,values.pvrWarning].filter(Boolean).join(" ");
+    Object.assign(R,{bsa_m2:f2(bsa),vo2_ml_min:f2(vo2),calc_ra_svo2:f2(mixed),
+                     mvb_svo2:f2(mixed),co_fick:f2(fick.co)});
+    const pre = document.querySelector("#auto-summary");
+    if(pre) pre.textContent = ns.SUMMARY.buildSummary();
   }
-
-  // 首次進來就算一次（把既有值轉成顯示）
   recompute();
 }
 </script>
   <script data-source="summary.updated.js">/* ---------- summary.js (past-tense, action-first, with pre-dilated findings) ---------- */
 (function(ns){
-  // CAG：若沒選任何 segment，也顯示 patent
+  // 整條血管的描述只列一次，不視為狹窄程度。
+  function vesselFindings(v){
+    return Object.entries(ns.ENUMS.CAG_FINDINGS)
+      .filter(([key])=>v[key] === true).map(([, label])=>label);
+  }
+
   function vesselLine(v){
-    if(["LCx","RCA"].includes(v.vessel) && v.hypoplasia === true) return `• ${v.vessel}：hypoplasia`;
+    if(["LCx","RCA"].includes(v.vessel) && v.hypoplasia === true) return `${v.vessel}: hypoplasia`;
     const rows = Array.isArray(v.segments) ? v.segments : [];
-    const segParts = [];
-    let hasSpecific = false;
+    const segParts = vesselFindings(v);
 
     rows.forEach(row=>{
       const seg = (row.segment || "").trim();
@@ -2794,16 +2893,13 @@ function renderRHC(){
       const flags = `${row.isr ? " ISR" : ""}${row.supplement === true ? (note ? `\n${note}` : "**") : ""}`;
       if (seg){
         segParts.push(`${seg} ${st}${flags}`);
-        hasSpecific = true;
       }else if(st && st!=="patent"){
         segParts.push(`${st}${flags}`);
-        hasSpecific = true;
       }
     });
 
-    if(!hasSpecific) segParts.push("patent");
+    if(!segParts.length) segParts.push("patent");
 
-    let bifurTxt = "";
     if(v.bifurcation?.enabled){
       const b=v.bifurcation;
       const siteTxt =
@@ -2811,10 +2907,10 @@ function renderRHC(){
         (v.vessel==="RCA")? "RCA–PDA/PLA" :
         (b.site || `${v.vessel} bifurcation`);
       const med=`Medina ${b.medina_text}${b.is_true?" (true)":""}`;
-      bifurTxt = (segParts.length ? "；" : "") + `${siteTxt}, ${med}`;
+      segParts.push(`${siteTxt}, ${med}`);
     }
 
-    return `• ${v.vessel}：${segParts.join("；")}${bifurTxt}`;
+    return `${v.vessel}: ${segParts.join("; ")}`;
   }
 
   // 兩層式/自填 segment 的顯示
@@ -2904,30 +3000,30 @@ function pastSentenceFor(action, it){
     return [];
   }
 
+  function ffrMeasurements(step){
+    const lines = [];
+    for(const {id,key,dose} of ns.FFR_FIELDS){
+      const value = ns.ffrReading(step.ffr?.[key]);
+      if(!value) continue;
+      if(id==="base"){
+        lines.push(`Check FFR with premedication NTG 200mcg IC, Pd/Pa=${value}`);
+      }else{
+        if(!lines.length) lines.push("Check FFR");
+        lines.push(`adenosine ${dose} mcg IC: Pd/Pa=${value}`);
+      }
+    }
+    return lines;
+  }
+
   function stepLineForTarget(step, targetId){
     const a = step.action;
     if(a==="Free text"){
       const t = (step.note||"").trim();
       return t ? (t.endsWith(".") ? t : `${t}.`) : "";
     }
-      // Checked FFR：直接回傳多行字串（不依賴器材 items）
-    if (a === "Checked FFR") {
-      const f = step.ffr || {};
-      const base = (f.base_pdpa ?? "0.98");   // 預設 0.98
-      const a200 = (f.adenosine_200 ?? "");
-      const a400 = (f.adenosine_400 ?? "");
-      const a800 = (f.adenosine_800 ?? "");
-      const drift = (f.no_drift ?? true);     // 預設顯示 "No pressure drift..."
-
-      const lines = [];
-      // 依你提供的格式（前後有「. 」開頭/行首空白）
-      lines.push(`Check FFR with premedication NTG 200mcg IC, Pd/Pa=${base}`);
-      lines.push(`adenosine 200 mcg IC: Pd/Pa=${a200}`);
-      lines.push(`adenosine 400 mcg IC: Pd/Pa=${a400}`);
-      lines.push(`adenosine 800 mcg IC: Pd/Pa=${a800}`);
-      if (drift) lines.push(`No pressure drift when pulling out`);
-
-      // 傳回多行；buildSummary 會逐行編號
+    if(a==="Checked FFR"){
+      const lines = ffrMeasurements(step);
+      if(step.ffr?.no_drift === true) lines.push("No pressure drift when pulling out");
       return lines.join("\n");
     }
 
@@ -3027,7 +3123,8 @@ function pastSentenceFor(action, it){
     }
 
     const hypoplastic = A.filter(v => ["LCx","RCA"].includes(v.vessel) && v.hypoplasia === true);
-    A.filter(v => !hypoplastic.includes(v)).forEach(v => visit(v, normMainVessel(v.main || v.vessel || v.name || v.label)));
+    const active = A.filter(v => !hypoplastic.includes(v));
+    active.forEach(v => visit(v, normMainVessel(v.main || v.vessel || v.name || v.label)));
 
     const vdCount = ["LAD","LCx","RCA"].filter(mv => involved.has(mv)).length;
     const hasFindings = anyNonZero || involved.size > 0;
@@ -3035,7 +3132,7 @@ function pastSentenceFor(action, it){
     // 主語（病變）
     let mainPhrase = "";
     if(!hasFindings){
-      mainPhrase = "Patent coronary arteries";
+      if(!active.some(v=>vesselFindings(v).length)) mainPhrase = "Patent coronary arteries";
     }else if(involved.has("LM")){
       mainPhrase = vdCount > 0 ? `CAD, LM + ${vdCount}-VD` : "CAD, LM disease";
     }else{
@@ -3185,7 +3282,7 @@ function analyzePCI(){
         const list = stepsByTarget[tid] || [];
         const t = byId[tid];
         list.forEach(st=>{
-          if(st.action === "Checked FFR"){
+          if(t && st.action === "Checked FFR" && ffrMeasurements(st).length){
             // 先用 target 主幹；沒有就從 step 內 target/vessel 或 code 推回
             const mv = normMainVessel(t?.main_vessel || st?.target?.vessel || st?.target?.code || "");
             if(mv) set.add(mv);
@@ -3227,8 +3324,9 @@ function analyzePCI(){
       }
 
       const indication = String(ns.STATE.header?.indication || "").trim().toUpperCase();
-      const presentation = ["STEMI", "NSTEMI"].includes(indication) ? `, c/w ${indication}` : "";
-      return `${mainPhrase}${presentation}, ${tail} on ${date}`;
+      const presentation = ["STEMI", "NSTEMI"].includes(indication) ? `c/w ${indication}` : "";
+      if(!mainPhrase && !presentation && !pci && !ffr.length) return "";
+      return [mainPhrase, presentation, `${tail} on ${date}`].filter(Boolean).join(", ");
     }
 
 
@@ -3332,55 +3430,61 @@ function analyzePCI(){
 
   function rhcLines(){
     const R = ns.STATE.rhc || {};
-    const C = ns.CALC;
-    const n = C.numberOrNaN;
-    const f2 = x => x.toFixed(2);
+    const {pa,pcwp,chambers,raSamples,bsa,vo2,mixed,fick,td} = ns.CALC.rhcValues(R);
+    const valid = Number.isFinite;
     const lines = [];
-    const measurement = (key, label, unit = "mmHg") => {
-      const value = n(R[key]);
-      if(Number.isFinite(value) && (unit !== "%" || (value >= 0 && value <= 100))){
-        lines.push(`• ${label}: ${value} ${unit}`);
-      }
+    const push = (label, parts) => {
+      const text = parts.filter(Boolean).join("; ");
+      if(text) lines.push(`• ${label}: ${text}`);
     };
-    measurement("pcwp", "PCWP");
-    ["mpa", "lpa", "rpa"].forEach(site => {
-      const parts = [["sys", "SBP"], ["dia", "DBP"], ["mean", "mean"]]
-        .filter(([key]) => Number.isFinite(n(R[`${site}_${key}`])))
-        .map(([key, label]) => `${label} ${n(R[`${site}_${key}`])}`);
-      if(parts.length) lines.push(`• ${site.toUpperCase()}: ${parts.join(", ")} mmHg`);
-    });
-    measurement("mpa_svo2", "MPA SvO₂", "%");
-    measurement("rv_edp", "RV EDP");
-    measurement("rv_svo2", "RV SvO₂", "%");
-    measurement("ra_mean", "RA mean");
-    [["u", "upper"], ["m", "middle"], ["l", "lower"]].forEach(([key, label]) => measurement(`ra_svo2_${key}`, `RA SvO₂ (${label})`, "%"));
-    ["svc", "ivc"].forEach(site => {
-      measurement(`${site}_mean`, `${site.toUpperCase()} mean`);
-      measurement(`${site}_svo2`, `${site.toUpperCase()} SvO₂`, "%");
-    });
-    const coTD = n(R.co_td);
-    if(coTD > 0) lines.push(`• CO (thermo): ${f2(coTD)} L/min`);
+    const sat = value => valid(value) ? `SvO₂: ${value} %` : "";
+    if(valid(pcwp)) push("PCWP",[pcwp+" mmHg"]);
+    for(const site of ns.CALC.paSites){
+      const {sys,dia,mean,estimated,sat:oxygen} = pa[site];
+      const name = site.toUpperCase();
+      const parts = [];
+      if(valid(sys) && valid(dia)){
+        const suffix = valid(mean) ? ` (${estimated ? Number(mean.toFixed(2))+" estimated" : mean})` : "";
+        parts.push(`${sys}/${dia}${suffix}`);
+      }else{
+        // Do not turn a single pressure into a fictitious s/d pair.
+        if(valid(sys)) parts.push("systolic "+sys+" mmHg");
+        if(valid(dia)) parts.push("diastolic "+dia+" mmHg");
+        if(valid(mean)) parts.push("mean "+mean+" mmHg");
+      }
+      if(parts.length) push(name,[...parts,sat(oxygen)]);
+      else if(valid(oxygen)) push(name+" SvO₂",[oxygen+" %"]);
+    }
+    for(const site of ["rv","ra","svc","ivc"]){
+      const {pressure,sat:oxygen} = chambers[site];
+      const name = site.toUpperCase();
+      const samples = [];
+      if(site==="ra"){
+        raSamples.forEach((v,i)=>{
+          if(valid(v)) samples.push(`SvO₂ (${["upper","middle","lower"][i]}): ${v} %`);
+        });
+      }
+      if(valid(pressure)){
+        push(name+(site==="rv" ? " EDP" : " mean"),[pressure+" mmHg",sat(oxygen),...samples]);
+      }else if(valid(oxygen)){
+        push(name+" SvO₂",[oxygen+" %",...samples]);
+      }else push(name,samples);
+    }
+    if(valid(mixed)) push("Calculated RA SvO₂",[mixed.toFixed(2)+" %"]);
+    if(R.include_vo2 === true && valid(vo2)) push("Estimated VO₂",[vo2.toFixed(2)+" mL/min"]);
+    for(const {label,co} of [fick,td]){
+      if(valid(co) && co>0) push(`CO (${label})`,[co.toFixed(2)+" L/min"]);
+    }
+    for(const {label,wu,dynes} of [fick,td]){
+      if(valid(wu) && valid(dynes)){
+        const note = pa.mpa.estimated ? " (estimated MPA mean)" : "";
+        push(`PVR (${label})`,[`${wu.toFixed(2)} WU / ${dynes.toFixed(2)} dynes·s·cm⁻⁵${note}`]);
+      }
+    }
     const performed = (ns.STATE.header?.procedures || []).includes("RHC");
-    // Ignore derived/cached values and demographics when deciding whether RHC exists.
     if(!lines.length && !performed) return [];
-    if(!lines.length) return ["RHC：", "(no measurements recorded)"];
-
-    const bsa = C.bsa_m2(R.height_cm, R.weight_kg);
-    const vo2 = C.vo2_ml_min(R.age, bsa);
-    const cRA = C.mvb_svo2_pct(R.svc_svo2, R.ivc_svo2);
-    const coF = C.co_fick(vo2, R.sao2, R.mpa_svo2, R.hb);
-    const derived = [
-      [bsa, "BSA", "m²"], [vo2, "Estimated VO₂", "mL/min"],
-      [cRA, "Calculated RA SvO₂", "%"], [coF, "CO (Fick)", "L/min"]
-    ];
-    derived.forEach(([value, label, unit]) => {
-      if(Number.isFinite(value)) lines.push(`• ${label}: ${f2(value)} ${unit}`);
-    });
-    [[coTD, "thermo"], [coF, "Fick"]].forEach(([co, label]) => {
-      const pvr = C.pvr_wu(R.mpa_mean, R.pcwp, co);
-      if(Number.isFinite(pvr)) lines.push(`• PVR (${label}): ${f2(pvr)} WU / ${f2(C.pvr_dynes(pvr))} dynes·s·cm⁻⁵`);
-    });
-    return ["RHC：", ...lines];
+    if(valid(bsa)) lines.unshift(`• BSA: ${bsa.toFixed(2)} m²`);
+    return lines.length ? ["RHC:", ...lines] : [];
   }
 
   function buildStructuredPlan(value){
@@ -3497,10 +3601,10 @@ if (headerParts.length){
     if(hemodynamics.length) out.push("Hemodynamics：", ...hemodynamics, "");
 
     // CAG
-    out.push("CAG：");
+    out.push("CAG:");
     ns.STATE.angiography.vessels.forEach(v=>{
       const line=vesselLine(v);
-      if(line) out.push(line);
+      if(line) out.push("• "+line);
     });
 
     // PCI（以 target 為分頁）
@@ -3630,7 +3734,10 @@ if (headerParts.length){
         const itemTargets = pci.targets.filter(t => st.targetItems?.[t.id]?.length).map(t => t.id);
         const fallback = pci.targets.some(t => t.id === st.ui_active_targetId)
           ? st.ui_active_targetId : pci._ui_active_targetId;
-        (itemTargets.length ? itemTargets : [fallback]).forEach(tid => {
+        // A legacy FFR reading is step-level, so never duplicate it across equipment targets.
+        const owners = itemTargets.length && (st.action!=="Checked FFR" || itemTargets.length===1)
+          ? itemTargets : [fallback];
+        owners.forEach(tid => {
           const copy = JSON.parse(JSON.stringify(st));
           copy.ui_active_targetId = tid;
           copy.targetItems = { [tid]: copy.targetItems?.[tid] || [] };
@@ -3693,7 +3800,20 @@ if (headerParts.length){
       if(ta)  ta.value = txt;
       if(pre) pre.textContent = txt;
     });
-    $("#summary-text")?.addEventListener("input", e => { ns.STATE.summary.text = e.target.value; });
+    // Imported drafts may contain an old generated FFR result in the editable
+    // text. Flag discrepancies without destroying any manually edited report.
+    const editor = $("#summary-text"), preview = $("#auto-summary");
+    const ffrLines = text => text.split("\n").filter(line =>
+      /Pd\/Pa=|No pressure drift when pulling out|and FFR to |Check FFR/.test(line)
+    ).join("\n");
+    const checkFFR = ()=>{
+      $("#ffr-review").hidden = !editor.value || ffrLines(editor.value)===ffrLines(preview.textContent);
+    };
+    new MutationObserver(checkFFR).observe(preview, {childList:true});
+    editor.addEventListener("input", e => {
+      ns.STATE.summary.text = e.target.value;
+      checkFFR();
+    });
   }
 
   function hookTabs(){
